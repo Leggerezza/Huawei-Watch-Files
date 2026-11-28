@@ -35,6 +35,18 @@ The circle has four "ears" outside the inscribed square - at mid-height the full
 - reader: `A-` and `A+` are vertical pills on the left/right edge at mid-height; the body then owns the whole square
 - viewer: `-` and `+` were already on the edges for the same reason
 
+## Content in the square, chrome in the ears
+
+The four corners of the circle outside the inscribed square are free real estate. Full-screen pages now put every control there so the square holds nothing but content:
+
+| Page | Top ear | Left / right ears | Bottom ear |
+| --- | --- | --- | --- |
+| reader | back (36 vp) | A- / A+ (40 vp) | page counter |
+| audio | back (40 vp) | - | track counter |
+| viewer | back (40 vp, in the header row) | - / + zoom (40 vp) | prev / zoom badge / next |
+
+The reader body is 150 vp square (eader-ears.png); at 165 the first line ran under the back button and the last line under the counter.
+
 ## Reader
 
 - Root padding 26 vp top / 18 vp bottom, body 34 vp side padding (exactly the inscribed square).
@@ -69,5 +81,6 @@ Masked captures on the emulator (466x466, same geometry as the watch):
 | image viewer chrome | PASS - `circle-viewer.png` |
 
 Not yet re-checked on the hardware: the watch dropped off the hotspot after the host BSOD, so the physical re-verification of this layout is still pending. The emulator runs the same 466x466 geometry, so the mask is a faithful proxy, but a photo of the watch is the only real proof.
+
 
 

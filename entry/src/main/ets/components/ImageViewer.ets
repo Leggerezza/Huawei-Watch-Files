@@ -225,9 +225,11 @@ export struct ImageViewer {
           .gesture(
             PanGesture({ fingers: 1, distance: 8 })
               .onActionUpdate((event: GestureEvent) => {
-                if (this.zoomIndex > 0) {
-                  this.dx = this.dx + event.offsetX;
-                  this.dy = this.dy + event.offsetY;
+                if (ZOOM_STEPS[this.zoomIndex] > 1) {
+                  // Damped: a 1:1 drag felt like the picture ran away under the
+                  // finger, so the image moves at 45% of the gesture.
+                  this.dx = this.dx + event.offsetX * 0.45;
+                  this.dy = this.dy + event.offsetY * 0.45;
                   this.clampPan();
                 }
               })
@@ -367,6 +369,7 @@ export struct ImageViewer {
     })
   }
 }
+
 
 
 

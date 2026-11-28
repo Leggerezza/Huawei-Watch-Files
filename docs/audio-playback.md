@@ -34,6 +34,10 @@ Stage 6, first slice: local audio with transport controls.
 - finishing a track advances to the next one automatically
 - the crown seeks by 10 seconds per 8 degrees (it is a media transport here, not a page turner)
 
+## Volume
+
+A volume row with explicit `-` / `+` buttons (10% per press) around a bar that also accepts a tap: a 5 px bar alone is not hittable on a 233 vp circle. `AVPlayer.setVolume` is applied on every state change and on each adjustment (udio-volume.png).
+
 ## Verified
 
 | Item | Result |
@@ -44,3 +48,5 @@ Stage 6, first slice: local audio with transport controls.
 | crown seek | NOT TESTED - no crown injection path on the emulator |
 
 Open: no playlist screen, no "resume where you left off" for audio, no audio-focus handling when another app starts playing.
+
+

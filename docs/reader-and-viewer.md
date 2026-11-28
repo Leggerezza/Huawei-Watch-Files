@@ -104,3 +104,4 @@ Verified: two `+` presses move the badge to `1.5x` and visibly magnify the image
 
 
 
+

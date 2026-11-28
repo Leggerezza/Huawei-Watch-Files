@@ -1,14 +1,14 @@
 import { common } from '@kit.AbilityKit';
 import { acquireScreen, releaseScreen } from '../services/ScreenKeeper';
 import { AudioPlayer, fmtClock } from '../services/AudioPlayer';
-import { BusinessError } from '@kit.BasicServicesKit';
-import { hilog } from '@kit.PerformanceAnalysisKit';
 
 /**
- * Audio player screen: previous / play-pause / next, a position bar and the
- * crown for seeking. Formats are whatever AVPlayer decodes; the file list only
- * offers MediaKind.AUDIO entries, so an unplayable container shows the error
- * state instead of pretending to play.
+ * Audio player screen.
+ *
+ * The page content stays inside the inscribed square; the back button lives in
+ * the top ear so it never eats a row. Transport is previous / play-pause / next,
+ * and the volume row has explicit - / + buttons because a bare slider is hard
+ * to hit on a 233 vp circle.
  */
 @Component
 export struct AudioViewer {
@@ -27,16 +27,20 @@ export struct AudioViewer {
   @State state: string = 'idle';
   @State positionMs: number = 0;
   @State durationMs: number = 0;
+  @State volume: number = 0.8;
   @State error: string = '';
   private player: AudioPlayer = new AudioPlayer();
   private crownAccum: number = 0;
+  private crownLockUntil: number = 0;
 
   aboutToAppear(): void {
-    hilog.info(0x0100, 'WatchAudio', 'viewer appear %{public}s', this.realPath);
     const ctx: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
     acquireScreen(ctx);
     this.player.onState = (state: string) => {
       this.state = state;
+      if (state === 'prepared' || state === 'playing') {
+        this.player.setVolume(this.volume);
+      }
     };
     this.player.onTime = (position: number, duration: number) => {
       this.positionMs = position;
@@ -84,120 +88,161 @@ export struct AudioViewer {
     return Math.min(100, Math.max(0, (this.positionMs * 100) / this.durationMs));
   }
 
+  private changeVolume(delta: number): void {
+    const next: number = Math.min(1, Math.max(0, Math.round((this.volume + delta) * 10) / 10));
+    if (next === this.volume) {
+      return;
+    }
+    this.volume = next;
+    this.player.setVolume(next);
+  }
+
   private onCrown(event: CrownEvent): void {
+    if (Date.now() < this.crownLockUntil) {
+      return;
+    }
     this.crownAccum += event.degree;
-    if (this.crownAccum > 8) {
+    if (this.crownAccum > 12) {
       this.crownAccum = 0;
+      this.crownLockUntil = Date.now() + 200;
       this.player.seekMs(this.positionMs + 10000);
-    } else if (this.crownAccum < -8) {
+    } else if (this.crownAccum < -12) {
       this.crownAccum = 0;
+      this.crownLockUntil = Date.now() + 200;
       this.player.seekMs(this.positionMs - 10000);
     }
   }
 
+  @Builder
+  roundButton(label: string, size: number, fontSize: number, bg: string, fg: string, action: () => void) {
+    Text(label)
+      .fontSize(fontSize)
+      .fontColor(fg)
+      .width(size)
+      .height(size)
+      .textAlign(TextAlign.Center)
+      .backgroundColor(bg)
+      .borderRadius(size / 2)
+      .onClick(() => {
+        action();
+      })
+  }
+
   build() {
-    Column({ space: 2 }) {
-      Row({ space: 4 }) {
-        Text('‹')
-          .fontSize(24)
-          .fontColor('#FFFFFF')
-          .width(40)
-          .height(40)
-          .textAlign(TextAlign.Center)
-          .backgroundColor('#1B2130')
-          .borderRadius(20)
-          .onClick(() => {
-            this.onClose();
-          })
+    Stack({ alignContent: Alignment.Center }) {
+      // --- content: the inscribed square ---
+      Column({ space: 3 }) {
+        Text('🎵')
+          .fontSize(26)
+        Text(this.state === 'playing' ? '播放中' : (this.state === 'paused' ? '已暂停' :
+          (this.state === 'completed' ? '已结束' : (this.state === 'error' ? '无法播放' : '准备中'))))
+          .fontSize(11)
+          .fontColor('#4ADE80')
         Text(this.name)
-          .fontSize(8)
+          .fontSize(9)
           .fontColor('#9CA3AF')
-          .layoutWeight(1)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
-        Text(`${this.ordinal}/${this.total}`)
-          .fontSize(8)
-          .fontColor('#9CA3AF')
-      }
-      .width('100%')
-      .padding({ left: 40, right: 40, top: 26 })
-
-      Text('🎵')
-        .fontSize(30)
-        .margin({ top: 8 })
-
-      Text(this.state === 'playing' ? '播放中' : (this.state === 'paused' ? '已暂停' : (this.state === 'completed' ? '已结束' : '准备中')))
-        .fontSize(8)
-        .fontColor('#93C5FD')
-
-      Stack({ alignContent: Alignment.Start }) {
-        Row()
           .width('100%')
-          .height(4)
-          .backgroundColor('#1F2937')
-          .borderRadius(2)
-        Row()
-          .width(`${this.pct()}%`)
-          .height(4)
-          .backgroundColor('#4ADE80')
-          .borderRadius(2)
-      }
-      .width('70%')
-      .height(4)
-      .margin({ top: 6, bottom: 2 })
-
-      Text(`${fmtClock(this.positionMs)} / ${fmtClock(this.durationMs)}`)
-        .fontSize(7)
-        .fontColor('#6B7280')
-
-      if (this.error.length > 0) {
-        Text(this.error)
-          .fontSize(8)
-          .fontColor('#FCA5A5')
-          .maxLines(2)
-          .padding({ left: 20, right: 20 })
-      }
-
-      Row({ space: 10 }) {
-        Text('⏮')
-          .fontSize(14)
-          .fontColor('#E5E7EB')
-          .width(30)
-          .height(30)
           .textAlign(TextAlign.Center)
-          .backgroundColor('#1B2130')
-          .borderRadius(15)
-          .onClick(() => {
+
+        Stack({ alignContent: Alignment.Start }) {
+          Row()
+            .width('100%')
+            .height(5)
+            .backgroundColor('#1F2937')
+            .borderRadius(3)
+          Row()
+            .width(`${this.pct()}%`)
+            .height(5)
+            .backgroundColor('#4ADE80')
+            .borderRadius(3)
+        }
+        .width('82%')
+        .height(5)
+
+        Text(`${fmtClock(this.positionMs)} / ${fmtClock(this.durationMs)}`)
+          .fontSize(10)
+          .fontColor('#CBD5E1')
+
+        Row({ space: 10 }) {
+          this.roundButton('⏮', 32, 14, '#1B2130', '#E5E7EB', () => {
             this.onPrev();
           })
-        Text(this.state === 'playing' ? '⏸' : '▶')
-          .fontSize(16)
-          .fontColor('#0B0E14')
-          .width(38)
-          .height(38)
-          .textAlign(TextAlign.Center)
-          .backgroundColor('#4ADE80')
-          .borderRadius(19)
-          .onClick(() => {
+          this.roundButton(this.state === 'playing' ? '⏸' : '▶', 40, 16, '#4ADE80', '#0B0E14', () => {
             this.player.toggle();
           })
-        Text('⏭')
-          .fontSize(14)
-          .fontColor('#E5E7EB')
-          .width(30)
-          .height(30)
-          .textAlign(TextAlign.Center)
-          .backgroundColor('#1B2130')
-          .borderRadius(15)
-          .onClick(() => {
+          this.roundButton('⏭', 32, 14, '#1B2130', '#E5E7EB', () => {
             this.onNext();
           })
+        }
+        .margin({ top: 2 })
+
+        // --- volume: explicit - / + around a bar that also accepts a tap ---
+        Row({ space: 6 }) {
+          this.roundButton('−', 28, 14, '#1B2130', '#93C5FD', () => {
+            this.changeVolume(-0.1);
+          })
+          Stack({ alignContent: Alignment.Start }) {
+            Row()
+              .width('100%')
+              .height(5)
+              .backgroundColor('#1F2937')
+              .borderRadius(3)
+            Row()
+              .width(`${Math.round(this.volume * 100)}%`)
+              .height(5)
+              .backgroundColor('#FDE68A')
+              .borderRadius(3)
+          }
+          .width(78)
+          .height(5)
+          .onClick((event: ClickEvent) => {
+            const ratio: number = Math.min(1, Math.max(0, event.x / 78));
+            this.volume = Math.round(ratio * 10) / 10;
+            this.player.setVolume(this.volume);
+          })
+          this.roundButton('+', 28, 14, '#1B2130', '#93C5FD', () => {
+            this.changeVolume(0.1);
+          })
+        }
+        .margin({ top: 2 })
+
+        // The state line already says 无法播放; the raw code goes to hilog,
+        // not into the page, where it collided with the counter in the bottom ear.
       }
-      .margin({ top: 6 })
+      .width(165)
+      .height(165)
+      .padding({ top: 14 })
+      .justifyContent(FlexAlign.Center)
+
+      // --- ears: back on top, track counter at the bottom ---
+      Column() {
+        this.roundButton('‹', 40, 24, '#1B2130', '#FFFFFF', () => {
+          this.onClose();
+        })
+      }
+      .width('100%')
+      .height('100%')
+      .justifyContent(FlexAlign.Start)
+      .alignItems(HorizontalAlign.Center)
+      .padding({ top: 6 })
+      .hitTestBehavior(HitTestMode.Transparent)
+
+      Column() {
+        Text(`${this.ordinal}/${this.total}`)
+          .fontSize(10)
+          .fontColor('#93C5FD')
+      }
+      .width('100%')
+      .height('100%')
+      .justifyContent(FlexAlign.End)
+      .alignItems(HorizontalAlign.Center)
+      .padding({ bottom: 8 })
+      .hitTestBehavior(HitTestMode.Transparent)
     }
     .width('100%')
     .height('100%')
-    .justifyContent(FlexAlign.Center)
     .backgroundColor('#0B0E14')
     .id('audio-root')
     .focusable(true)

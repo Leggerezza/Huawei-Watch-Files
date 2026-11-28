@@ -82,6 +82,15 @@ export class AudioPlayer {
     }
   }
 
+  setVolume(volume: number): void {
+    if (this.player !== null) {
+      try {
+        this.player.setVolume(Math.min(1, Math.max(0, volume)));
+      } catch (e) {
+      }
+    }
+  }
+
   seekMs(positionMs: number): void {
     if (this.player !== null && this.prepared) {
       this.player.seek(Math.max(0, positionMs));
@@ -118,3 +127,4 @@ export function fmtClock(ms: number): string {
   const s: number = total % 60;
   return `${m}:${`${s}`.padStart(2, '0')}`;
 }
+
