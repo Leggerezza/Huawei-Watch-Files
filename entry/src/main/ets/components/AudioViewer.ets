@@ -99,9 +99,13 @@ export struct AudioViewer {
     Column({ space: 2 }) {
       Row({ space: 4 }) {
         Text('‹')
-          .fontSize(16)
+          .fontSize(24)
           .fontColor('#FFFFFF')
-          .width(24)
+          .width(40)
+          .height(40)
+          .textAlign(TextAlign.Center)
+          .backgroundColor('#1B2130')
+          .borderRadius(20)
           .onClick(() => {
             this.onClose();
           })
@@ -204,4 +208,5 @@ export struct AudioViewer {
     })
   }
 }
+
 

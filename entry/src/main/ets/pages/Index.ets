@@ -19,12 +19,16 @@ import { TextReader } from '../components/TextReader';
 // list uses the wider band around the vertical centre.
 const ROW_VP: number = 22;
 const TAB_VP: number = 18;
-const HEADER_VP: number = 18;
+const HEADER_VP: number = 22;
 const TOP_PAD_VP: number = 30;
 const BOTTOM_PAD_VP: number = 24;
 const SIDE_PAD_VP: number = 42;
 const ROW_PAD_VP: number = 28;
 const BUCKETS: string[] = ['Images', 'Videos', 'Audio', 'Documents', 'Archives', 'Others'];
+// Audio is routed by extension as well as by sniffed kind: a file whose head
+// says nothing (a stray space in the name, an exotic container) must still open
+// the player rather than a toast.
+const AUDIO_EXTENSIONS: string[] = ['mp3', 'm4a', 'aac', 'flac', 'wav', 'ogg', 'opus', 'amr', 'wma', 'ape', 'alac'];
 
 function two(n: number): string {
   return `${n}`.padStart(2, '0');
@@ -53,7 +57,7 @@ function iconOf(item: FileItem): string {
   if (item.kind === MediaKind.VIDEO) {
     return '🎬';
   }
-  if (item.kind === MediaKind.AUDIO) {
+  if (item.kind === MediaKind.AUDIO || AUDIO_EXTENSIONS.indexOf(extensionOf(item.name)) >= 0) {
     return '🎵';
   }
   if (item.kind === MediaKind.TEXT || item.kind === MediaKind.DOCUMENT) {
@@ -108,6 +112,8 @@ struct Index {
   @State tick: number = 0;
   @State buckets: BucketStat[] = [];
   @State items: FileItem[] = [];
+  /** vm.path is not observable, so the header reads this instead. */
+  @State canGoUp: boolean = false;
   @State filter: string = '';
   @State title: string = '分类';
   @State loading: boolean = false;
@@ -156,6 +162,7 @@ struct Index {
       this.tick = this.tick + 1;
       this.buckets = vm.buckets;
       this.items = vm.data.snapshot();
+      this.canGoUp = vm.kind === FileViewKind.DIR && vm.path !== '/';
       this.loading = vm.loading;
       this.note = vm.note;
       this.filter = vm.filter;
@@ -305,12 +312,12 @@ struct Index {
       this.openCurrentImage();
       return;
     }
-    if (item.kind === MediaKind.AUDIO) {
+    if (item.kind === MediaKind.AUDIO || this.isAudioExt(item.name)) {
       hilog.info(0x0100, 'WatchAudio', 'tap audio %{public}s', item.path);
       const items: FileItem[] = vm.data.snapshot();
       const tracks: FileItem[] = [];
       for (let i = 0; i < items.length; i++) {
-        if (!items[i].isDir && items[i].kind === MediaKind.AUDIO) {
+        if (!items[i].isDir && (items[i].kind === MediaKind.AUDIO || this.isAudioExt(items[i].name))) {
           tracks.push(items[i]);
         }
       }
@@ -347,9 +354,12 @@ struct Index {
     this.screen = 'image';
   }
 
+  private isAudioExt(name: string): boolean {
+    return AUDIO_EXTENSIONS.indexOf(extensionOf(name)) >= 0;
+  }
+
   /** Real path of the image `delta` steps away in the current image list. */
-  private neighborReal(delta: number): string {
-    const store: FsStore | null = this.store;
+  private neighborReal(delta: number): string {    const store: FsStore | null = this.store;
     if (store === null || this.imageList.length < 2) {
       return '';
     }
@@ -484,9 +494,13 @@ struct Index {
     Row() {
       if (this.tab === 0 && this.filter.length > 0) {
         Text('‹')
-          .fontSize(13)
+          .fontSize(24)
           .fontColor('#93C5FD')
-          .width(18)
+          .width(40)
+          .height(40)
+          .textAlign(TextAlign.Center)
+          .backgroundColor('#1B2130')
+          .borderRadius(20)
           .onClick(async () => {
             const vm: FileListView | null = this.vm;
             if (vm !== null) {
@@ -494,11 +508,15 @@ struct Index {
               this.title = '分类';
             }
           })
-      } else if (this.tab === 1 && this.vm !== null && this.vm.path !== '/') {
+      } else if (this.tab === 1 && this.canGoUp) {
         Text('‹')
-          .fontSize(13)
+          .fontSize(24)
           .fontColor('#93C5FD')
-          .width(18)
+          .width(40)
+          .height(40)
+          .textAlign(TextAlign.Center)
+          .backgroundColor('#1B2130')
+          .borderRadius(20)
           .onClick(async () => {
             const vm: FileListView | null = this.vm;
             if (vm !== null) {
@@ -629,7 +647,7 @@ struct Index {
         .width('100%')
         .layoutWeight(1)
         .scrollBar(BarState.Off)
-        .padding({ top: 6, bottom: 0 })
+        .padding({ top: 4, bottom: 0 })
       } else {
         List() {
           ForEach(this.items, (item: FileItem, index: number) => {
@@ -642,7 +660,7 @@ struct Index {
         .width('100%')
         .layoutWeight(1)
         .scrollBar(BarState.Off)
-        .padding({ top: 6, bottom: 0 })
+        .padding({ top: 4, bottom: 0 })
       }
       if (this.note.length > 0) {
         Text(this.note)
@@ -1034,6 +1052,9 @@ class FileDataPlaceholder implements IDataSource {
   unregisterDataChangeListener(listener: DataChangeListener): void {
   }
 }
+
+
+
 
 
 

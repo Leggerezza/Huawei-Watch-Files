@@ -75,7 +75,7 @@ export function extensionOf(name: string): string {
   if (dot <= 0 || dot === name.length - 1) {
     return '';
   }
-  return name.substring(dot + 1).toLowerCase();
+  return name.substring(dot + 1).trim().toLowerCase();
 }
 
 export function mimeOf(name: string): string {
@@ -349,3 +349,4 @@ function describe(info: MediaInfo): string {
   }
   return '';
 }
+

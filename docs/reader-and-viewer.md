@@ -103,3 +103,4 @@ Buttons were chosen over gestures because the emulator cannot synthesise a pinch
 Verified: two `+` presses move the badge to `1.5x` and visibly magnify the image (`image-viewer-zoom.png`).
 
 
+

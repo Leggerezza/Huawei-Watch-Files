@@ -5,7 +5,10 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { acquireScreen, releaseScreen } from '../services/ScreenKeeper';
 import { PixelCache } from '../services/MediaCache';
 
-const ZOOM_STEPS: number[] = [1, 1.25, 1.5, 2, 2.5, 3, 4];
+// Below 1.0 the image shrinks inside the round screen, which is what "see the
+// whole picture" means on a 466 px circle; 1.0 (index 4) is the default fit.
+const ZOOM_STEPS: number[] = [0.35, 0.5, 0.7, 0.85, 1, 1.25, 1.5, 2, 2.5, 3, 4];
+const FIT_INDEX: number = 4;
 const SCREEN_VP: number = 233;
 
 /**
@@ -40,7 +43,7 @@ export struct ImageViewer {
   @State pixel: image.PixelMap | undefined = undefined;
   @State error: string = '';
   @State info: string = '';
-  @State zoomIndex: number = 0;
+  @State zoomIndex: number = FIT_INDEX;
   @State dx: number = 0;
   @State dy: number = 0;
   @State showChrome: boolean = true;
@@ -62,7 +65,7 @@ export struct ImageViewer {
   }
 
   onRealPathChanged(): void {
-    this.zoomIndex = 0;
+    this.zoomIndex = FIT_INDEX;
     this.dx = 0;
     this.dy = 0;
     this.load();
@@ -149,8 +152,8 @@ export struct ImageViewer {
 
   private clampPan(): void {
     const scale: number = ZOOM_STEPS[this.zoomIndex];
-    const limitX: number = ((scale - 1) * SCREEN_VP) / 2;
-    const limitY: number = ((scale - 1) * SCREEN_VP) / 2;
+    const limitX: number = Math.max(0, ((scale - 1) * SCREEN_VP) / 2);
+    const limitY: number = Math.max(0, ((scale - 1) * SCREEN_VP) / 2);
     this.dx = Math.min(limitX, Math.max(-limitX, this.dx));
     this.dy = Math.min(limitY, Math.max(-limitY, this.dy));
   }
@@ -169,7 +172,7 @@ export struct ImageViewer {
   }
 
   private resetZoom(): void {
-    this.zoomIndex = 0;
+    this.zoomIndex = FIT_INDEX;
     this.dx = 0;
     this.dy = 0;
   }
@@ -249,9 +252,13 @@ export struct ImageViewer {
       if (this.showChrome) {
         Row() {
           Text('‹')
-            .fontSize(16)
+            .fontSize(24)
             .fontColor('#FFFFFF')
-            .width(26)
+            .width(40)
+            .height(40)
+            .textAlign(TextAlign.Center)
+            .backgroundColor('#1F2937E6')
+            .borderRadius(20)
             .onClick(() => {
               this.onClose();
             })
@@ -262,12 +269,14 @@ export struct ImageViewer {
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
           Text(`${this.ordinal}/${this.total}`)
-            .fontSize(8)
+            .fontSize(9)
             .fontColor('#9CA3AF')
+            .width(40)
+            .textAlign(TextAlign.End)
         }
         .width('100%')
-        .height(24)
-        .margin({ top: 28 })
+        .height(40)
+        .margin({ top: 24 })
         .padding({ left: 42, right: 42 })
 
         // Zoom on the edges, exactly where the reference UI put it.
@@ -339,7 +348,7 @@ export struct ImageViewer {
         .padding({ bottom: 8 })
         .hitTestBehavior(HitTestMode.Transparent)
 
-        Text(this.info.length > 0 ? `${this.info}${this.cacheNote.length > 0 ? ' · 缓存命中' : ''}` : '')
+        Text(this.info)
           .fontSize(8)
           .fontColor('#93C5FD')
           .width('100%')
@@ -358,6 +367,8 @@ export struct ImageViewer {
     })
   }
 }
+
+
 
 
 

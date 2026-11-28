@@ -341,9 +341,14 @@ export struct TextReader {
     Stack({ alignContent: Alignment.Center }) {
       Column() {
         Row({ space: 4 }) {
-          Text('‹ 关闭')
-          .fontSize(9)
+          Text('‹')
+          .fontSize(24)
           .fontColor('#93C5FD')
+          .width(40)
+          .height(40)
+          .textAlign(TextAlign.Center)
+          .backgroundColor('#1B2130')
+          .borderRadius(20)
           .onClick(() => {
             this.onClose();
           })
@@ -358,7 +363,7 @@ export struct TextReader {
           .fontColor('#9CA3AF')
       }
       .width('100%')
-      .padding({ left: 40, right: 40, top: 2 })
+      .padding({ left: 36, right: 36, top: 2 })
 
       if (this.error.length > 0) {
         Column({ space: 6 }) {
@@ -467,6 +472,7 @@ export struct TextReader {
       })
   }
 }
+
 
 
 
