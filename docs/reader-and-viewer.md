@@ -94,7 +94,7 @@ Observed: the text cache hit is visible in the reader footer (`来自缓存`), a
 
 The reference UI put `−` and `+` on the screen edges, which is where this viewer previously had its prev/next tap zones. The layout now is:
 
-- edges: `−` / `+` zoom, discrete steps 1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0
+- edges: `−` / `+` zoom, discrete steps 0.35, 0.5, 0.7, 0.85, **1.0**, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0 - the sub-1.0 steps exist because `Contain` at 1.0 is already the full fit, and shrinking below it is the only way to see the whole frame with margin on a round panel
 - bottom centre: `‹` previous, a badge showing the current factor (tap resets to 1.0 and recentres), `›` next
 - tap on the image toggles the whole chrome, for an unobstructed view
 

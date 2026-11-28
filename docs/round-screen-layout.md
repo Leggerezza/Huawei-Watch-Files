@@ -48,6 +48,12 @@ The circle has four "ears" outside the inscribed square - at mid-height the full
 - `-` / `+` stay on the left/right edges at mid-height, where the circle is full width, so they were never clipped.
 - Bottom strip (prev, zoom badge, next) sits 8 vp above the bottom edge inside the circle.
 
+## Touch targets
+
+The first round of buttons was too small to hit reliably on a 466 px circle, especially the back arrow. Back / close is now a 40x40 round button everywhere (list header, reader, viewer, audio), and the list header grew from 18 to 22 vp to hold it.
+
+Back-button visibility is driven by an `@State canGoUp` rather than `vm.path`: `vm` is a plain object, so the header never re-evaluated its condition and the arrow silently disappeared in subdirectories. `back-button.png` shows the result.
+
 ## Verification
 
 Confirmed on the hardware as well (masked `snapshot_display` captures): `circle-buckets-watch.png`, `circle-reader-watch.png`, `circle-viewer-watch.png`. The emulator captures (`circle-buckets.png`, `circle-reader.png`, `circle-viewer.png`) remain as the reference for the current pagination budget.
