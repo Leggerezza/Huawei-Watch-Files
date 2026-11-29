@@ -1,4 +1,5 @@
-import { common } from '@kit.AbilityKit';
+import { common, wantAgent } from '@kit.AbilityKit';
+import { backgroundTaskManager } from '@kit.BackgroundTasksKit';
 import { acquireScreen, releaseScreen } from '../services/ScreenKeeper';
 import { AudioPlayer, fmtClock } from '../services/AudioPlayer';
 import { audio } from '@kit.AudioKit';
@@ -36,6 +37,7 @@ export struct AudioViewer {
   @State sysVolume: number = -1;
   private player: AudioPlayer = new AudioPlayer();
   private crownAccum: number = 0;
+  private bgTask: boolean = false;
   private crownLockUntil: number = 0;
 
   aboutToAppear(): void {
@@ -45,6 +47,11 @@ export struct AudioViewer {
       this.state = state;
       if (state === 'prepared' || state === 'playing') {
         this.player.setVolume(this.volume);
+      }
+      if (state === 'playing') {
+        this.keepPlaying();
+      } else if (state === 'paused' || state === 'completed' || state === 'error') {
+        this.stopKeeping();
       }
     };
     this.player.onTime = (position: number, duration: number) => {
@@ -69,8 +76,46 @@ export struct AudioViewer {
   }
 
   aboutToDisappear(): void {
+    this.stopKeeping();
     this.player.release();
     releaseScreen();
+  }
+
+  /** Keeps audio alive when the screen goes off, now that the manifest declares
+   * audioPlayback. Before that the request answered 9800005 bgMode is invalid. */
+  private async keepPlaying(): Promise<void> {
+    if (this.bgTask) {
+      return;
+    }
+    const ctx: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    try {
+      const info: wantAgent.WantAgentInfo = {
+        wants: [{ bundleName: ctx.abilityInfo.bundleName, abilityName: ctx.abilityInfo.name }],
+        actionType: wantAgent.OperationType.START_ABILITY,
+        requestCode: 0,
+        wantAgentFlags: [wantAgent.WantAgentFlags.UPDATE_PRESENT_FLAG]
+      };
+      const agent = await wantAgent.getWantAgent(info);
+      await backgroundTaskManager.startBackgroundRunning(ctx, backgroundTaskManager.BackgroundMode.AUDIO_PLAYBACK, agent);
+      this.bgTask = true;
+      hilog.info(0x0100, 'WatchAudio', 'audioPlayback background task granted');
+    } catch (e) {
+      const err: BusinessError = e as BusinessError;
+      hilog.warn(0x0100, 'WatchAudio', 'background task refused: %{public}s',
+        err !== undefined && err.message !== undefined ? err.message : `${e}`);
+    }
+  }
+
+  private async stopKeeping(): Promise<void> {
+    if (!this.bgTask) {
+      return;
+    }
+    this.bgTask = false;
+    try {
+      const ctx: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      await backgroundTaskManager.stopBackgroundRunning(ctx);
+    } catch (e) {
+    }
   }
 
   onPathChanged(): void {
@@ -295,6 +340,7 @@ export struct AudioViewer {
     })
   }
 }
+
 
 
 

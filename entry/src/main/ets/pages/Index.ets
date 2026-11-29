@@ -693,7 +693,7 @@ struct Index {
   /** One bucket per page: big glyph, big name, count underneath. */
   @Builder
   bucketPage(stat: BucketStat) {
-    Column({ space: 8 }) {
+    Column({ space: 6 }) {
       Text(bucketIcon(stat.name))
         .fontSize(38)
       Text(stat.name)
@@ -703,6 +703,19 @@ struct Index {
       Text(stat.count > 0 ? `${stat.count} 项 · ${fmtSize(stat.bytes)}` : '空')
         .fontSize(11)
         .fontColor('#93C5FD')
+      // A real button: taps on the page body are unreliable inside a Swiper.
+      Text('打开')
+        .fontSize(11)
+        .fontColor('#FFFFFF')
+        .width(64)
+        .height(28)
+        .textAlign(TextAlign.Center)
+        .backgroundColor('#1D4ED8')
+        .borderRadius(14)
+        .margin({ top: 4 })
+        .onClick(async () => {
+          await this.openBucketAt(stat.name);
+        })
     }
     .width('100%')
     .height('100%')
@@ -732,6 +745,19 @@ struct Index {
       Text(item.isDir ? '目录' : fmtSize(item.size))
         .fontSize(10)
         .fontColor('#93C5FD')
+      // Same reason as the bucket page: the button is the reliable target.
+      Text(item.isDir ? '进入' : '打开')
+        .fontSize(11)
+        .fontColor('#FFFFFF')
+        .width(64)
+        .height(28)
+        .textAlign(TextAlign.Center)
+        .backgroundColor('#1D4ED8')
+        .borderRadius(14)
+        .margin({ top: 4 })
+        .onClick(() => {
+          this.onRowTap(item);
+        })
     }
     .width('100%')
     .height('100%')
@@ -1126,6 +1152,7 @@ class FileDataPlaceholder implements IDataSource {
   unregisterDataChangeListener(listener: DataChangeListener): void {
   }
 }
+
 
 
 

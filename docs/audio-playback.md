@@ -13,7 +13,7 @@ Stage 6, first slice: local audio with transport controls.
 
 ## Constraints that shaped it
 
-- **Foreground only.** This device refuses every continuous-task mode (`9800005 The bgMode is invalid`), so playback stops with the app. There is no pretend background audio and no notification to control it.
+- **Background playback works.** The manifest declares `backgroundModes: ["audioPlayback"]`; the player asks for `BackgroundMode.AUDIO_PLAYBACK` when the state becomes `playing` and releases it on pause/close. The earlier "no continuous task on this wearable" finding was a missing manifest declaration, not a platform limit.
 - A file that AVPlayer cannot parse must say so: the fake MP3 used in testing produces `5400106 Unsupported Format`, which the screen prints under the progress bar.
 - Keep-screen-on is held while the player is open, same as the reader and viewer.
 
@@ -66,6 +66,7 @@ and shows `系统媒体音量为 0，请调高音量` under the clock, with the 
 | crown seek | NOT TESTED - no crown injection path on the emulator |
 
 Open: no playlist screen, no "resume where you left off" for audio, no audio-focus handling when another app starts playing.
+
 
 
 

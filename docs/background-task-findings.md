@@ -1,5 +1,13 @@
 # Continuous task findings (background execution)
 
+> **Correction (2026-11-29).** The conclusion below was wrong, or at least incomplete: every mode failed because the **manifest never declared `backgroundModes`**. After adding
+>
+> ```json
+> "backgroundModes": ["audioPlayback"]
+> ```
+>
+> to the `EntryAbility` entry in `module.json5`, `startBackgroundRunning(ctx, BackgroundMode.AUDIO_PLAYBACK, agent)` answers **granted** on the watch (hilog `WatchAudio: audioPlayback background task granted`). The built-in music app declares `"backgroundModes": 3` (data transfer + audio playback), which is why it keeps playing with the screen off. What follows is the original analysis, kept because its per-mode caveats are still accurate; only "impossible" was wrong.
+
 The app currently asks for a `DATA_TRANSFER` continuous task and the watch answers `BusinessError 9800005 - Continuous task verification failed`. This note records what the SDK actually requires, read from `@ohos.resourceschedule.backgroundTaskManager.d.ts` (API 26 SDK), and what that means for a file server.
 
 ## What the platform requires
@@ -89,3 +97,4 @@ That is real work, and it only makes sense **after** a mode is proven grantable.
 - FAIL on the watch (`9800005`), reproduced twice on different builds.
 - Not yet tried: other modes, notification enablement first, API-21 `ContinuousTaskRequest`.
 - The wearable emulator image `HarmonyOS 6.1.0(23)` exists in the SDK's image list and is being downloaded so the same diagnostic can run without the physical watch.
+

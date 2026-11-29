@@ -1,4 +1,5 @@
 import { media } from '@kit.MediaKit';
+import { audio } from '@kit.AudioKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
@@ -34,6 +35,13 @@ export class AudioPlayer {
       this.prepared = false;
       player.on('stateChange', (state: media.AVPlayerState) => {
         if (state === 'initialized') {
+          // Must be set here: assigning audioRendererInfo while idle answers
+          // 5400102 'current state is not initialized'.
+          const info: audio.AudioRendererInfo = {
+            usage: audio.StreamUsage.STREAM_USAGE_MUSIC,
+            rendererFlags: 0
+          };
+          player.audioRendererInfo = info;
           player.prepare();
         } else if (state === 'prepared') {
           this.prepared = true;
@@ -127,4 +135,6 @@ export function fmtClock(ms: number): string {
   const s: number = total % 60;
   return `${m}:${`${s}`.padStart(2, '0')}`;
 }
+
+
 
