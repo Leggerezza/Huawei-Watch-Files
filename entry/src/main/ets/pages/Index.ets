@@ -10,6 +10,7 @@ import { probeBackgroundModes } from '../services/BackgroundProbe';
 import { ImageViewer } from '../components/ImageViewer';
 import { Thumb } from '../components/Thumb';
 import { AudioViewer } from '../components/AudioViewer';
+import { VideoViewer } from '../components/VideoViewer';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { TextReader } from '../components/TextReader';
 
@@ -125,6 +126,8 @@ struct Index {
   @State screen: string = 'browse';
   @State imageList: FileItem[] = [];
   @State audioList: FileItem[] = [];
+  @State videoList: FileItem[] = [];
+  @State videoIndex: number = 0;
   @State audioIndex: number = 0;
   @State imageIndex: number = 0;
   @State openName: string = '';
@@ -315,6 +318,25 @@ struct Index {
       this.openCurrentImage();
       return;
     }
+    if (item.kind === MediaKind.VIDEO || this.isVideoExt(item.name)) {
+      const items: FileItem[] = vm.data.snapshot();
+      const clips: FileItem[] = [];
+      for (let i = 0; i < items.length; i++) {
+        if (!items[i].isDir && (items[i].kind === MediaKind.VIDEO || this.isVideoExt(items[i].name))) {
+          clips.push(items[i]);
+        }
+      }
+      this.videoList = clips;
+      let at: number = 0;
+      for (let i = 0; i < clips.length; i++) {
+        if (clips[i].path === item.path) {
+          at = i;
+        }
+      }
+      this.videoIndex = at;
+      this.openCurrentVideo();
+      return;
+    }
     if (item.kind === MediaKind.AUDIO || this.isAudioExt(item.name)) {
       hilog.info(0x0100, 'WatchAudio', 'tap audio %{public}s', item.path);
       const items: FileItem[] = vm.data.snapshot();
@@ -363,6 +385,31 @@ struct Index {
       this.title = name;
       await vm.openBucket(name);
     }
+  }
+
+  private isVideoExt(name: string): boolean {
+    const ext: string = extensionOf(name);
+    return ext === 'mp4' || ext === 'm4v' || ext === 'mov' || ext === 'mkv' || ext === 'webm' || ext === 'ts';
+  }
+
+  private openCurrentVideo(): void {
+    if (this.videoList.length === 0 || this.store === null) {
+      return;
+    }
+    const item: FileItem = this.videoList[this.videoIndex];
+    this.openName = item.name;
+    this.openReal = this.store.real(item.path);
+    this.openSize = item.size;
+    this.screen = 'video';
+  }
+
+  private stepVideo(delta: number): void {
+    if (this.videoList.length === 0) {
+      return;
+    }
+    const next: number = (this.videoIndex + delta + this.videoList.length) % this.videoList.length;
+    this.videoIndex = next;
+    this.openCurrentVideo();
   }
 
   private isAudioExt(name: string): boolean {
@@ -1073,6 +1120,25 @@ struct Index {
         })
       }
 
+      if (this.screen === 'video') {
+        VideoViewer({
+          realPath: this.openReal,
+          name: this.openName,
+          fileSize: this.openSize,
+          ordinal: this.videoIndex + 1,
+          total: this.videoList.length,
+          onClose: () => {
+            this.screen = 'browse';
+          },
+          onPrev: () => {
+            this.stepVideo(-1);
+          },
+          onNext: () => {
+            this.stepVideo(1);
+          }
+        })
+      }
+
       if (this.screen === 'audio') {
         AudioViewer({
           realPath: this.openReal,
@@ -1152,6 +1218,7 @@ class FileDataPlaceholder implements IDataSource {
   unregisterDataChangeListener(listener: DataChangeListener): void {
   }
 }
+
 
 
 
