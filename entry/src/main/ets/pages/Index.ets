@@ -530,7 +530,7 @@ struct Index {
           .width(18)
       }
       Text(shortName(this.title, 12))
-        .fontSize(11)
+        .fontSize(13)
         .fontWeight(FontWeight.Medium)
         .fontColor('#E5E7EB')
         .layoutWeight(1)
@@ -635,42 +635,103 @@ struct Index {
   filesPane() {
     Column() {
       this.header()
+      // One item per screen: a vertical Swiper snaps page by page, which is
+      // what makes the text big enough to read on a 466 px circle.
       if (this.tab === 0 && this.filter.length === 0) {
-        List() {
+        Swiper() {
           ForEach(this.buckets, (stat: BucketStat) => {
-            ListItem() {
-              this.bucketRow(stat)
-            }
-            .height(ROW_VP)
+            this.bucketPage(stat)
           }, (stat: BucketStat) => stat.name)
         }
         .width('100%')
         .layoutWeight(1)
-        .scrollBar(BarState.Off)
-        .padding({ top: 4, bottom: 0 })
+        .vertical(true)
+        .indicator(false)
+        .loop(false)
+        .duration(220)
       } else {
-        List() {
+        Swiper() {
           ForEach(this.items, (item: FileItem, index: number) => {
-            ListItem() {
-              this.fileRow(item, index)
-            }
-            .height(ROW_VP)
+            this.filePage(item, index)
           }, (item: FileItem) => `${item.path}`)
         }
         .width('100%')
         .layoutWeight(1)
-        .scrollBar(BarState.Off)
-        .padding({ top: 4, bottom: 0 })
+        .vertical(true)
+        .indicator(false)
+        .loop(false)
+        .duration(220)
       }
       if (this.note.length > 0) {
         Text(this.note)
-          .fontSize(7)
+          .fontSize(9)
           .fontColor('#FCA5A5')
-          .height(10)
+          .height(12)
       }
     }
     .width('100%')
     .layoutWeight(1)
+  }
+
+  /** One bucket per page: big glyph, big name, count underneath. */
+  @Builder
+  bucketPage(stat: BucketStat) {
+    Column({ space: 8 }) {
+      Text(bucketIcon(stat.name))
+        .fontSize(38)
+      Text(stat.name)
+        .fontSize(18)
+        .fontWeight(FontWeight.Medium)
+        .fontColor('#E5E7EB')
+      Text(stat.count > 0 ? `${stat.count} 项 · ${fmtSize(stat.bytes)}` : '空')
+        .fontSize(11)
+        .fontColor('#93C5FD')
+    }
+    .width('100%')
+    .height('100%')
+    .justifyContent(FlexAlign.Center)
+    .onClick(async () => {
+      const vm: FileListView | null = this.vm;
+      if (vm !== null) {
+        this.title = stat.name;
+        await vm.openBucket(stat.name);
+      }
+    })
+  }
+
+  /** One file per page. */
+  @Builder
+  filePage(item: FileItem, index: number) {
+    Column({ space: 6 }) {
+      Thumb({
+        realPath: this.store === null ? '' : this.store.real(item.path),
+        isImage: !item.isDir && item.kind === MediaKind.IMAGE,
+        icon: iconOf(item),
+        thumbSize: 46
+      })
+      Text(item.name)
+        .fontSize(15)
+        .fontColor('#E5E7EB')
+        .textAlign(TextAlign.Center)
+        .maxLines(2)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .width('90%')
+      Text(item.isDir ? '目录' : fmtSize(item.size))
+        .fontSize(10)
+        .fontColor('#93C5FD')
+    }
+    .width('100%')
+    .height('100%')
+    .justifyContent(FlexAlign.Center)
+    .onClick(() => {
+      this.onRowTap(item);
+    })
+    .gesture(
+      LongPressGesture({ repeat: false })
+        .onAction(() => {
+          this.showDetail(index);
+        })
+    )
   }
 
   @Builder
@@ -1052,6 +1113,9 @@ class FileDataPlaceholder implements IDataSource {
   unregisterDataChangeListener(listener: DataChangeListener): void {
   }
 }
+
+
+
 
 
 

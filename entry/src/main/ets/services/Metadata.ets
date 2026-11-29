@@ -90,6 +90,11 @@ export function mimeOf(name: string): string {
   return m === undefined ? 'application/octet-stream' : m;
 }
 
+/** Kind from the name alone: cheap enough to run for every file in a tree walk. */
+export function kindOfName(name: string): MediaKind {
+  return kindFromMime(mimeOf(name));
+}
+
 export function kindFromMime(mime: string): MediaKind {
   if (mime.startsWith('image/')) {
     return MediaKind.IMAGE;
@@ -349,4 +354,5 @@ function describe(info: MediaInfo): string {
   }
   return '';
 }
+
 

@@ -15,6 +15,7 @@ export struct Thumb {
   @Prop @Watch('onPathChanged') realPath: string;
   @Prop isImage: boolean;
   @Prop icon: string;
+  @Prop thumbSize: number = 20;
   @State pixel: image.PixelMap | undefined = undefined;
   private requested: boolean = false;
 
@@ -62,17 +63,17 @@ export struct Thumb {
     Stack() {
       if (this.pixel !== undefined) {
         Image(this.pixel)
-          .width(20)
-          .height(20)
+          .width(this.thumbSize)
+          .height(this.thumbSize)
           .objectFit(ImageFit.Cover)
-          .borderRadius(4)
+          .borderRadius(this.thumbSize / 5)
       } else {
         Text(this.icon)
-          .fontSize(10)
+          .fontSize(this.thumbSize * 0.5)
       }
     }
-    .width(20)
-    .height(20)
+    .width(this.thumbSize)
+    .height(this.thumbSize)
     .onVisibleAreaChange([0.0, 0.5], (isVisible: boolean, ratio: number) => {
       if (isVisible) {
         this.load();
@@ -80,3 +81,5 @@ export struct Thumb {
     })
   }
 }
+
+

@@ -1,5 +1,5 @@
 import { FsEntry, FsStore } from './FsStore';
-import { inspect, MediaInfo, MediaKind, Playability } from './Metadata';
+import { inspect, kindOfName, MediaInfo, MediaKind, Playability } from './Metadata';
 
 export enum FileViewKind {
   BUCKETS = 0,
@@ -122,7 +122,7 @@ export class FileListView {
 
   private scanCache: Scan | null = null;
   private scanAt: number = 0;
-  private readonly walkBudgetMs: number = 1500;
+  private readonly walkBudgetMs: number = 4000;
   private readonly maxEntries: number = 5000;
 
   constructor(store: FsStore) {
@@ -302,9 +302,11 @@ export class FileListView {
       item.isDir = false;
       item.size = e.size;
       item.mtime = e.mtime;
-      const info: MediaInfo = inspect(e.name, e.size, (count: number) => this.store.readHead(this.store.real(childPath), count));
-      item.kind = info.kind;
-      item.playable = info.policyPlayable;
+      // The walk only needs the bucket, and the extension is enough for that:
+      // inspecting every file meant opening dozens of them per scan and it
+      // timed out on the watch.
+      item.kind = kindOfName(e.name);
+      item.playable = Playability.UNKNOWN;
       scan.files.push(item);
     }
   }
@@ -348,3 +350,4 @@ export class FileListView {
     return out;
   }
 }
+

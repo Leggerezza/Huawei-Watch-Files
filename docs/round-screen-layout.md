@@ -35,6 +35,10 @@ The circle has four "ears" outside the inscribed square - at mid-height the full
 - reader: `A-` and `A+` are vertical pills on the left/right edge at mid-height; the body then owns the whole square
 - viewer: `-` and `+` were already on the edges for the same reason
 
+## One item per page
+
+A 9 vp row is unreadable on this panel, so the file list is no longer a list: a vertical `Swiper` snaps one item per screen, with the item drawn at 15-18 vp. Buckets and files share the pattern (paged-home.png, paged-files.png). The walk that backs the bucket overview classifies by extension only - inspecting every file opened dozens of them and timed out on the watch.
+
 ## Content in the square, chrome in the ears
 
 The four corners of the circle outside the inscribed square are free real estate. Full-screen pages now put every control there so the square holds nothing but content:
@@ -81,6 +85,7 @@ Masked captures on the emulator (466x466, same geometry as the watch):
 | image viewer chrome | PASS - `circle-viewer.png` |
 
 Not yet re-checked on the hardware: the watch dropped off the hotspot after the host BSOD, so the physical re-verification of this layout is still pending. The emulator runs the same 466x466 geometry, so the mask is a faithful proxy, but a photo of the watch is the only real proof.
+
 
 
 
