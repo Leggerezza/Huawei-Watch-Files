@@ -114,6 +114,9 @@ struct Index {
   @State items: FileItem[] = [];
   /** vm.path is not observable, so the header reads this instead. */
   @State canGoUp: boolean = false;
+  /** index of the visible page, so a tap on the Swiper knows what it hit */
+  @State bucketPageIndex: number = 0;
+  @State filePageIndex: number = 0;
   @State filter: string = '';
   @State title: string = '分类';
   @State loading: boolean = false;
@@ -352,6 +355,14 @@ struct Index {
     this.openReal = this.store.real(item.path);
     this.openSize = item.size;
     this.screen = 'image';
+  }
+
+  private async openBucketAt(name: string): Promise<void> {
+    const vm: FileListView | null = this.vm;
+    if (vm !== null) {
+      this.title = name;
+      await vm.openBucket(name);
+    }
   }
 
   private isAudioExt(name: string): boolean {
@@ -649,6 +660,9 @@ struct Index {
         .indicator(false)
         .loop(false)
         .duration(220)
+        .onChange((index: number) => {
+          this.bucketPageIndex = index;
+        })
       } else {
         Swiper() {
           ForEach(this.items, (item: FileItem, index: number) => {
@@ -661,6 +675,9 @@ struct Index {
         .indicator(false)
         .loop(false)
         .duration(220)
+        .onChange((index: number) => {
+          this.filePageIndex = index;
+        })
       }
       if (this.note.length > 0) {
         Text(this.note)
@@ -691,11 +708,7 @@ struct Index {
     .height('100%')
     .justifyContent(FlexAlign.Center)
     .onClick(async () => {
-      const vm: FileListView | null = this.vm;
-      if (vm !== null) {
-        this.title = stat.name;
-        await vm.openBucket(stat.name);
-      }
+      await this.openBucketAt(stat.name);
     })
   }
 
@@ -1113,6 +1126,8 @@ class FileDataPlaceholder implements IDataSource {
   unregisterDataChangeListener(listener: DataChangeListener): void {
   }
 }
+
+
 
 
 

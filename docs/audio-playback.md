@@ -38,6 +38,24 @@ Stage 6, first slice: local audio with transport controls.
 
 A volume row with explicit `-` / `+` buttons (10% per press) around a bar that also accepts a tap: a 5 px bar alone is not hittable on a 233 vp circle. `AVPlayer.setVolume` is applied on every state change and on each adjustment (udio-volume.png).
 
+## No sound: the stream was muted upstream
+
+Playback advanced but nothing was audible. The system log named the cause:
+
+```r
+AudioFramework: [CheckVolume]sessionId 101379 change to mute
+AudioStreamMonitor: [OnMuteCallback] ... isMuted = 1
+```r
+
+The app asked AVPlayer for volume 1.0 (`AudioSinkFilter: set volume 1.000`) but the **system media volume was 0**. The player now reads it on open:
+
+```ts
+audio.getAudioManager().getVolumeManager().getVolumeGroupManager(audio.DEFAULT_VOLUME_GROUP_ID)
+  .getVolume(audio.AudioVolumeType.MEDIA)
+```r
+
+and shows `系统媒体音量为 0，请调高音量` under the clock, with the value logged as `system media volume=0`. Raising it from inside the app is not possible: `setVolume` on the volume group requires `ohos.permission.ACCESS_NOTIFICATION_POLICY`, a system-level grant. Raise it on the watch (Control Center or Settings > Sounds).
+
 ## Verified
 
 | Item | Result |
@@ -48,5 +66,6 @@ A volume row with explicit `-` / `+` buttons (10% per press) around a bar that a
 | crown seek | NOT TESTED - no crown injection path on the emulator |
 
 Open: no playlist screen, no "resume where you left off" for audio, no audio-focus handling when another app starts playing.
+
 
 

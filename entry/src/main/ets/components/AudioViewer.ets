@@ -1,6 +1,9 @@
 import { common } from '@kit.AbilityKit';
 import { acquireScreen, releaseScreen } from '../services/ScreenKeeper';
 import { AudioPlayer, fmtClock } from '../services/AudioPlayer';
+import { audio } from '@kit.AudioKit';
+import { hilog } from '@kit.PerformanceAnalysisKit';
+import { BusinessError } from '@kit.BasicServicesKit';
 
 /**
  * Audio player screen.
@@ -29,6 +32,8 @@ export struct AudioViewer {
   @State durationMs: number = 0;
   @State volume: number = 0.8;
   @State error: string = '';
+  /** system media volume, shown because a muted stream looks like a broken player */
+  @State sysVolume: number = -1;
   private player: AudioPlayer = new AudioPlayer();
   private crownAccum: number = 0;
   private crownLockUntil: number = 0;
@@ -54,6 +59,7 @@ export struct AudioViewer {
       this.onNext();
     };
     this.open();
+    this.readSystemVolume();
     setTimeout(() => {
       try {
         this.getUIContext().getFocusController().requestFocus('audio-root');
@@ -72,6 +78,26 @@ export struct AudioViewer {
     this.durationMs = 0;
     this.error = '';
     this.open();
+    this.readSystemVolume();
+  }
+
+  private async readSystemVolume(): Promise<void> {
+    try {
+      const manager: audio.AudioManager = audio.getAudioManager();
+      const volumeManager: audio.AudioVolumeManager = manager.getVolumeManager();
+      const group: audio.AudioVolumeGroupManager =
+        await volumeManager.getVolumeGroupManager(audio.DEFAULT_VOLUME_GROUP_ID);
+      const v: number = await group.getVolume(audio.AudioVolumeType.MEDIA);
+      this.sysVolume = v;
+      hilog.info(0x0100, 'WatchAudio', 'system media volume=%{public}s', `${v}`);
+      if (v === 0) {
+        this.error = '系统媒体音量为 0，请先调高音量';
+      }
+    } catch (e) {
+      const err: BusinessError = e as BusinessError;
+      hilog.warn(0x0100, 'WatchAudio', 'volume query failed: %{public}s',
+        err !== undefined && err.message !== undefined ? err.message : `${e}`);
+    }
   }
 
   private open(): void {
@@ -131,9 +157,9 @@ export struct AudioViewer {
   build() {
     Stack({ alignContent: Alignment.Center }) {
       // --- content: the inscribed square ---
-      Column({ space: 3 }) {
+      Column({ space: 2 }) {
         Text('🎵')
-          .fontSize(26)
+          .fontSize(22)
         Text(this.state === 'playing' ? '播放中' : (this.state === 'paused' ? '已暂停' :
           (this.state === 'completed' ? '已结束' : (this.state === 'error' ? '无法播放' : '准备中'))))
           .fontSize(11)
@@ -165,13 +191,30 @@ export struct AudioViewer {
           .fontSize(10)
           .fontColor('#CBD5E1')
 
+        if (this.sysVolume === 0) {
+          Text('系统媒体音量为 0，请调高音量')
+            .fontSize(8)
+            .fontColor('#FDE68A')
+            .maxLines(1)
+        }
+
         Row({ space: 10 }) {
           this.roundButton('⏮', 32, 14, '#1B2130', '#E5E7EB', () => {
             this.onPrev();
           })
-          this.roundButton(this.state === 'playing' ? '⏸' : '▶', 40, 16, '#4ADE80', '#0B0E14', () => {
-            this.player.toggle();
-          })
+          // Inlined rather than passed to the builder: a computed label argument
+          // did not re-evaluate, so the button kept saying 播放 while playing.
+          Text(this.state === 'playing' ? '暂停' : '播放')
+            .fontSize(11)
+            .fontColor('#0B0E14')
+            .width(40)
+            .height(40)
+            .textAlign(TextAlign.Center)
+            .backgroundColor('#4ADE80')
+            .borderRadius(20)
+            .onClick(() => {
+              this.player.toggle();
+            })
           this.roundButton('⏭', 32, 14, '#1B2130', '#E5E7EB', () => {
             this.onNext();
           })
@@ -213,7 +256,6 @@ export struct AudioViewer {
       }
       .width(165)
       .height(165)
-      .padding({ top: 14 })
       .justifyContent(FlexAlign.Center)
 
       // --- ears: back on top, track counter at the bottom ---
@@ -253,5 +295,8 @@ export struct AudioViewer {
     })
   }
 }
+
+
+
 
 
