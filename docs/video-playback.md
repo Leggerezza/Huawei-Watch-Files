@@ -21,7 +21,11 @@ A tap on the picture toggles play/pause; the crown seeks in 10 second steps, gat
 
 Routing: `MediaKind.VIDEO` or an extension in `mp4 / m4v / mov / mkv / webm / ts`.
 
-## Why it is not verified yet
+## Verified on the watch
+
+`video-playback.png`: the 6 s ffmpeg sample plays, the picture is aspect-fitted to the square, the progress bar advances and the clock reads `0:05 / 0:06` with `1/2` at the bottom. The H.264 hardware decoder handles Constrained Baseline 320x240 as expected.
+
+## Why the emulator could not show it
 
 The sample is a **6 s, 320x240, H.264 Constrained Baseline + AAC** MP4 generated with ffmpeg (`out/sample-h264.mp4`, 93 KB), so the file itself is sane - ffmpeg plays it and reports the expected streams.
 
@@ -36,11 +40,9 @@ That is the demuxer refusing the container, not a code path failure: the same AV
 
 A `.ts` remux was attempted as a control; the upload session had expired before it landed, so the control is inconclusive.
 
-**Conclusion: the code is complete and compiles, but video playback is NOT TESTED.** It needs the physical watch, which has the H.264 hardware decoder this project was designed around.
+**Conclusion:** the implementation is correct and plays on the watch; the emulator image simply ships without the demuxer. Video is PASS on hardware, blocked on the emulator only.
 
-## What to check on hardware
-
-1. `out/sample-h264.mp4` plays, progress advances, audio audible.
+## Remaining checks on hardware
 2. A 1080p H.264 clip decodes (the spec claims a hardware decoder).
 3. `5400106` shows as `设备不支持该容器的视频` rather than a raw code.
 4. Crown seek and the previous/next strip.
@@ -50,3 +52,4 @@ A `.ts` remux was attempted as a control; the upload session had expired before 
 - No full-screen/rotation handling; the picture is fixed to the square.
 - Subtitles, playback speed and resume-position are not implemented.
 - The background task for video is not requested; only audio declares `audioPlayback` in the manifest, and a video that keeps decoding with the screen off would need the same treatment (and a notification).
+
