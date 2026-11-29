@@ -5,7 +5,9 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { cryptoFramework } from '@kit.CryptoArchitectureKit';
 import { FsEntry, FsStore } from './FsStore';
-import { Envelope, SecretBox } from './SecretBox';
+import { EncChannel, EncStoreOps, jsonNumber, jsonString } from './EncChannel';
+import { StoreOps } from './EncStoreOps';
+import { fromBase64, toBase64 } from './EncKeys';
 import { Classifier } from './Classifier';
 import { mimeOf } from './Metadata';
 import { browsePage, esc, loginPage, messagePage, PageInput, enc } from './WebUi';
@@ -41,6 +43,8 @@ const CRLF: string = '\r\n';
 const CHUNK: number = 64 * 1024;
 const MAX_HEADER: number = 16 * 1024;
 const MAX_FORM: number = 256 * 1024;
+// One encrypted frame carries at most a 256 KB chunk plus base64 and GCM overhead.
+const MAX_ENC_FRAME: number = 512 * 1024;
 const MAX_CONNECTIONS: number = 8;
 const MAX_SESSIONS: number = 16;
 const SESSION_IDLE_MS: number = 30 * 60 * 1000;
@@ -121,7 +125,9 @@ export class HttpServer {
   private nextId: number = 1;
   private port: number = 0;
   private code: string = '';
-  private secret: SecretBox | null = null;
+  private enc: EncChannel = new EncChannel();
+  private encBundle: string = '';
+  private helloTimes: number[] = [];
   private decoder: util.TextDecoder = util.TextDecoder.create('utf-8');
   private encoder: util.TextEncoder = new util.TextEncoder();
   private loginFails: number[] = [];
@@ -144,7 +150,8 @@ export class HttpServer {
     return this.server !== null;
   }
 
-  async start(root: string, localIp: string): Promise<HttpStatus> {
+  async start(root: string, localIp: string, encBundle: string): Promise<HttpStatus> {
+    this.encBundle = encBundle;
     if (this.server !== null) {
       await this.stop();
     }
@@ -155,9 +162,11 @@ export class HttpServer {
     this.loginFails = [];
     this.loginLockUntil = 0;
     try {
-      this.code = randomToken(3);
-    this.secret = new SecretBox();
-    await this.secret.derive(this.code);
+      // 8 hex characters = 32 bits. The code is the only secret standing between a
+    // LAN peer and the filesystem, so 24 bits was too little for a fast offline
+    // guess against a captured handshake.
+    this.code = randomToken(4);
+    this.enc.restart(this.code, this.encOps());
     } catch (e) {
       // Fail closed: no access code means no HTTP service.
       throw new Error('secure random unavailable, refusing to start HTTP');
@@ -373,8 +382,10 @@ export class HttpServer {
         this.routePost(c, new Uint8Array(0));
         return;
       }
-      // /login carries credentials in the body and must work without a session.
-      if (c.path !== '/login' && !this.isAuthed(c)) {
+      // /login carries credentials in the body and must work without a session;
+      // /enc/req proves the access code by its first authenticated frame, so it
+      // must not require a plaintext login first either.
+      if (c.path !== '/login' && c.path !== '/enc/req' && !this.isAuthed(c)) {
         this.respondText(c, 401, 'login required');
         return;
       }
@@ -382,8 +393,9 @@ export class HttpServer {
         this.beginUpload(c);
         return;
       }
-      if (length > MAX_FORM) {
-        this.respondText(c, 413, 'form too large');
+      const limit: number = c.path === '/enc/req' ? MAX_ENC_FRAME : MAX_FORM;
+      if (length > limit) {
+        this.respondText(c, 413, 'payload too large');
         return;
       }
       c.bodyMode = 'buffer';
@@ -619,6 +631,17 @@ export class HttpServer {
   }
 
   private routeGet(c: Conn): void {
+    if (c.path === '/enc/hello') {
+      // Handshake before login on purpose: in encrypted mode the access code
+      // must never travel over plaintext HTTP, so the client proves knowledge
+      // of it by authenticating its first encrypted frame instead.
+      this.handleEncHello(c);
+      return;
+    }
+    if (c.path === '/enc.js') {
+      this.serveEncBundle(c);
+      return;
+    }
     if (c.path === '/favicon.ico') {
       // Browsers ask for it unprompted; answer 204 so the console stays clean.
       this.respond(c, 204, 'No Content', 'text/plain; charset=utf-8', '', '');
@@ -648,12 +671,8 @@ export class HttpServer {
   }
 
   private routePost(c: Conn, body: Uint8Array): void {
-    if (c.path === '/enc') {
-      if (!this.isAuthed(c)) {
-        this.respondText(c, 401, 'login required');
-        return;
-      }
-      this.handleEnc(c, body);
+    if (c.path === '/enc/req') {
+      this.handleEncRequest(c, body);
       return;
     }
     if (c.path === '/login') {
@@ -905,106 +924,53 @@ export class HttpServer {
     this.respond(c, status, this.reason(status), 'text/html; charset=utf-8', html, '');
   }
 
-  /**
-   * Encrypted channel for the web UI.
-   *
-   * The body is a JSON envelope {iv,tag,data}; the plaintext inside is another
-   * JSON command. The CSRF token travels inside the ciphertext, so an attacker
-   * cannot even read it, let alone replay it without breaking the GCM tag.
-   */
-  private async handleEnc(c: Conn, body: Uint8Array): Promise<void> {
-    const secret: SecretBox | null = this.secret;
-    const s: Session | null = this.session(c);
-    if (secret === null || s === null) {
-      this.respondText(c, 503, 'encryption unavailable');
-      return;
-    }
-    let env: Envelope | null = null;
-    try {
-      env = JSON.parse(util.TextDecoder.create('utf-8').decodeToString(body)) as Envelope;
-    } catch (e) {
-      this.respondText(c, 400, 'bad envelope');
-      return;
-    }
-    const plain: string | null = await secret.decrypt(env);
-    if (plain === null) {
-      this.respondText(c, 400, 'cannot decrypt');
-      return;
-    }
-    let req: EncRequest | null = null;
-    try {
-      req = JSON.parse(plain) as EncRequest;
-    } catch (e) {
-      this.respondText(c, 400, 'bad command');
-      return;
-    }
-    if (req.csrf !== s.csrf) {
-      this.respondText(c, 403, 'bad csrf token');
-      return;
-    }
-    let reply: string = '{"ok":false,"error":"unknown op"}';
-    if (req.op === 'ping') {
-      reply = '{"ok":true,"echo":"pong"}';
-    } else if (req.op === 'list') {
-      reply = this.encList(req.p);
-    } else if (req.op === 'download') {
-      reply = this.encDownload(req.p);
-    }
-    const out: Envelope | null = await secret.encrypt(reply);
-    if (out === null) {
-      this.respondText(c, 500, 'encrypt failed');
-      return;
-    }
-    this.respond(c, 200, 'OK', 'application/json; charset=utf-8', JSON.stringify(out), '');
+  private encOps(): EncStoreOps {
+    return new StoreOps(this.store);
   }
 
-  private encList(path: string): string {
-    const result: ListResult = new ListResult();
-    const normalized: string = this.store.normalize(path);
-    const real: string = this.store.real(normalized);
-    if (!this.store.exists(real) || !this.store.isDir(real)) {
-      result.error = '目录不存在';
-      return JSON.stringify(result);
+  /** Handshake: a fresh session, salt and the parameters the client must use. */
+  private async handleEncHello(c: Conn): Promise<void> {
+    // Each hello is one PBKDF2 run for the watch and one offline-guess slot for
+    // an attacker, so cap the rate rather than let it be a free oracle.
+    const now: number = Date.now();
+    this.helloTimes = this.helloTimes.filter((t: number) => now - t < 60000);
+    if (this.helloTimes.length >= 20) {
+      this.respondText(c, 429, 'too many handshakes');
+      return;
     }
-    const entries: FsEntry[] = this.store.list(real);
-    const out: ListEntry[] = [];
-    for (let i = 0; i < entries.length; i++) {
-      const e: FsEntry = entries[i];
-      if (e.name.startsWith('.')) {
-        continue;
-      }
-      const item: ListEntry = new ListEntry();
-      item.name = e.name;
-      item.size = e.size;
-      item.dir = e.isDir;
-      out.push(item);
+    this.helloTimes.push(now);
+    const reply = await this.enc.hello();
+    if (reply.sid.length === 0) {
+      this.respondText(c, 500, 'key derivation failed');
+      return;
     }
-    result.ok = true;
-    result.p = normalized;
-    result.entries = out;
-    return JSON.stringify(result);
+    this.respond(c, 200, 'OK', 'application/json; charset=utf-8',
+      `{"sid":${JSON.stringify(reply.sid)},"salt":"${reply.salt}","iter":${reply.iter},"chunk":${reply.chunk},"alg":"${reply.alg}"}`, '');
   }
 
-  private encDownload(path: string): string {
-    const result: DownloadResult = new DownloadResult();
-    const real: string = this.store.real(this.store.normalize(path));
-    if (!this.store.exists(real) || this.store.isDir(real)) {
-      result.error = '文件不存在';
-      return JSON.stringify(result);
+  /** One encrypted request frame; anything that fails authentication is refused. */
+  private async handleEncRequest(c: Conn, body: Uint8Array): Promise<void> {
+    const text: string = util.TextDecoder.create('utf-8').decodeToString(body);
+    const sid: string = jsonString(text, 'sid');
+    const seq: number = jsonNumber(text, 'seq');
+    const nonce: string = jsonString(text, 'n');
+    const ct: string = jsonString(text, 'ct');
+    if (sid.length === 0 || seq <= 0 || nonce.length === 0 || ct.length === 0) {
+      this.respondText(c, 400, 'bad frame');
+      return;
     }
-    if (this.store.size(real) > 512 * 1024) {
-      result.error = '文件过大，加密通道暂限 512 KB';
-      return JSON.stringify(result);
+    const frame: string | null = await this.enc.request(sid, seq, nonce, ct);
+    if (frame === null) {
+      // No fallback path: an unauthenticated frame is simply rejected.
+      this.respondText(c, 400, 'authentication failed');
+      return;
     }
-    const bytes: number[] = this.store.readAll(real, 512 * 1024);
-    const data: Uint8Array = new Uint8Array(bytes.length);
-    for (let i = 0; i < bytes.length; i++) {
-      data[i] = bytes[i];
-    }
-    result.ok = true;
-    result.name = this.store.normalize(path);
-    result.data = new util.Base64Helper().encodeToStringSync(data);
-    return JSON.stringify(result);
+    this.respond(c, 200, 'OK', 'application/json; charset=utf-8', frame, '');
+  }
+
+  /** The bundled AES-GCM/PBKDF2 implementation, served from rawfile. */
+  private serveEncBundle(c: Conn): void {
+    this.respond(c, 200, 'OK', 'application/javascript; charset=utf-8', this.encBundle, '');
   }
 
   private respondText(c: Conn, status: number, text: string): void {
@@ -1198,5 +1164,11 @@ export class HttpServer {
     this.onLog(msg);
   }
 }
+
+
+
+
+
+
 
 

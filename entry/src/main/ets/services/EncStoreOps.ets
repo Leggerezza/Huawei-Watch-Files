@@ -1,0 +1,141 @@
+import { fileIo as fs } from '@kit.CoreFileKit';
+import { util } from '@kit.ArkTS';
+import { FsEntry, FsStore } from './FsStore';
+import { EncStoreOps } from './EncChannel';
+
+/**
+ * Store operations behind the encrypted channel.
+ *
+ * Downloads are chunked: `get` returns one slice plus the total size and an
+ * `eof` flag, so the client can stream a large file and detect truncation (a
+ * missing final chunk never produces eof). Uploads go to a hidden `.upl-` file
+ * and are renamed into place on the last chunk, so an interrupted upload cannot
+ * leave a half file under the real name.
+ */
+export class StoreOps implements EncStoreOps {
+  private store: FsStore;
+
+  constructor(store: FsStore) {
+    this.store = store;
+  }
+
+  listJson(path: string): string {
+    const normalized: string = this.store.normalize(path);
+    const real: string = this.store.real(normalized);
+    if (!this.store.exists(real) || !this.store.isDir(real)) {
+      return '{"ok":false,"error":"目录不存在"}';
+    }
+    const entries: FsEntry[] = this.store.list(real);
+    let items: string = '';
+    for (let i = 0; i < entries.length; i++) {
+      const e: FsEntry = entries[i];
+      if (e.name.startsWith('.')) {
+        continue;
+      }
+      if (items.length > 0) {
+        items += ',';
+      }
+      items += `{"name":${quote(e.name)},"size":${e.size},"dir":${e.isDir}}`;
+    }
+    return `{"ok":true,"p":${quote(normalized)},"entries":[${items}]}`;
+  }
+
+  getJson(path: string, offset: number, length: number): string {
+    const real: string = this.store.real(this.store.normalize(path));
+    if (!this.store.exists(real) || this.store.isDir(real)) {
+      return '{"ok":false,"error":"文件不存在"}';
+    }
+    const total: number = this.store.size(real);
+    const cap: number = 256 * 1024;
+    const want: number = Math.max(0, Math.min(length > 0 ? length : cap, cap));
+    const start: number = Math.max(0, Math.min(offset, total));
+    const slice: number[] = this.readRange(real, start, want);
+    const bytes: Uint8Array = new Uint8Array(slice.length);
+    for (let i = 0; i < slice.length; i++) {
+      bytes[i] = slice[i];
+    }
+    const end: number = start + slice.length;
+    return `{"ok":true,"off":${start},"total":${total},"eof":${end >= total},"data":"${new util.Base64Helper().encodeToStringSync(bytes)}"}`;
+  }
+
+  putJson(path: string, name: string, offset: number, dataB64: string, last: boolean): string {
+    const dir: string = this.store.normalize(path);
+    const dirReal: string = this.store.real(dir);
+    if (!this.store.exists(dirReal) || !this.store.isDir(dirReal)) {
+      return '{"ok":false,"error":"目录不存在"}';
+    }
+    const safe: string = name.replace(/[\\/:*?"<>|]/g, '_');
+    if (safe.length === 0 || safe.startsWith('.')) {
+      return '{"ok":false,"error":"名称无效"}';
+    }
+    const partReal: string = `${dirReal}/.upl-${safe}`;
+    let bytes: Uint8Array = new Uint8Array(0);
+    if (dataB64.length > 0) {
+      bytes = new util.Base64Helper().decodeSync(dataB64);
+    }
+    let file: fs.File | null = null;
+    try {
+      if (offset === 0) {
+        file = fs.openSync(partReal, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC);
+      } else {
+        file = fs.openSync(partReal, fs.OpenMode.READ_WRITE);
+      }
+      if (bytes.length > 0) {
+        fs.writeSync(file.fd, bytes.buffer as ArrayBuffer, { offset: offset, length: bytes.length });
+      }
+      fs.closeSync(file);
+      file = null;
+    } catch (e) {
+      if (file !== null) {
+        try {
+          fs.closeSync(file);
+        } catch (e2) {
+        }
+      }
+      return '{"ok":false,"error":"写入失败"}';
+    }
+    const written: number = offset + bytes.length;
+    if (!last) {
+      return `{"ok":true,"off":${written},"done":false}`;
+    }
+    const finalReal: string = `${dirReal}/${safe}`;
+    let done: boolean = false;
+    try {
+      if (this.store.exists(finalReal)) {
+        fs.unlinkSync(finalReal);
+      }
+      fs.renameSync(partReal, finalReal);
+      done = true;
+    } catch (e) {
+      return '{"ok":false,"error":"重命名失败"}';
+    }
+    return `{"ok":true,"off":${written},"done":${done},"path":${quote(`${dir === '/' ? '' : dir}/${safe}`)}}`;
+  }
+
+  private readRange(real: string, offset: number, length: number): number[] {
+    const out: number[] = [];
+    let file: fs.File | null = null;
+    try {
+      file = fs.openSync(real, fs.OpenMode.READ_ONLY);
+      const buf: ArrayBuffer = new ArrayBuffer(length);
+      const n: number = fs.readSync(file.fd, buf, { offset: offset, length: length });
+      const view: Uint8Array = new Uint8Array(buf);
+      for (let i = 0; i < n; i++) {
+        out.push(view[i]);
+      }
+    } catch (e) {
+    } finally {
+      if (file !== null) {
+        try {
+          fs.closeSync(file);
+        } catch (e) {
+        }
+      }
+    }
+    return out;
+  }
+}
+
+function quote(text: string): string {
+  return `"${text.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+}

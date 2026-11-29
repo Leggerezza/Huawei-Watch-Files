@@ -12,6 +12,7 @@ import { Thumb } from '../components/Thumb';
 import { AudioViewer } from '../components/AudioViewer';
 import { VideoViewer } from '../components/VideoViewer';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import { util } from '@kit.ArkTS';
 import { TextReader } from '../components/TextReader';
 
 // 466x466 px at density 2 => 233x233 vp of layout space.
@@ -220,7 +221,7 @@ struct Index {
     this.started = true;
     const ctx: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
     this.ip = await getLocalIpv4();
-    await hub.start(ctx.filesDir, this.ip);
+    await hub.start(ctx.filesDir, this.ip, this.loadEncBundle(ctx));
     probeBackgroundModes(ctx);
     await this.acquireKeepAlive();
   }
@@ -242,6 +243,16 @@ struct Index {
     }
   }
 
+  /** The AES-GCM bundle is a rawfile; the server serves it at /enc.js. */
+  private loadEncBundle(ctx: common.UIAbilityContext): string {
+    try {
+      const data: Uint8Array = ctx.resourceManager.getRawFileContentSync('noble.js');
+      return util.TextDecoder.create('utf-8').decodeToString(data);
+    } catch (e) {
+      return '';
+    }
+  }
+
   private async toggleServer(): Promise<void> {
     const hub: ServerHub | null = this.hub;
     if (hub === null || this.busy) {
@@ -253,7 +264,7 @@ struct Index {
         await hub.stop();
       } else {
         const ctx: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
-        await hub.start(ctx.filesDir, this.ip);
+        await hub.start(ctx.filesDir, this.ip, this.loadEncBundle(ctx));
       }
     } catch (e) {
       this.pushLog(`失败: ${(e as Error).message}`);
@@ -1218,6 +1229,8 @@ class FileDataPlaceholder implements IDataSource {
   unregisterDataChangeListener(listener: DataChangeListener): void {
   }
 }
+
+
 
 
 

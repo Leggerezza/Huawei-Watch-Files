@@ -270,11 +270,12 @@ export function browsePage(input: PageInput): string {
     // do AES here. The encrypted channel exists and works for clients that can
     // do their own crypto (verified with a desktop client); the browser is not
     // one of them without TLS.
-    st.textContent='浏览器在 HTTP 页面上不提供 WebCrypto，无法在此页做端到端加密';
+    st.textContent='加密通道已实现（AES-256-GCM），但浏览器端尚未接入；当前请用桌面客户端';
   };
 })();
 </script>`;
   return shell('手表文件', body);
 }
+
 
 

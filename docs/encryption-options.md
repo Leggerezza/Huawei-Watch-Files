@@ -2,91 +2,78 @@
 
 Question: can the FTP/HTTP transfer stage carry an encrypted protocol?
 
-Short answer: **not TLS, but application-layer encryption over the HTTP path is possible.** The evidence and the design follow.
+Short answer: **not TLS on this device, and not without limits - but an application-layer AES-256-GCM channel exists, is verified end-to-end, and defends against passive LAN sniffing.** It is not HTTPS and must not be described as such.
 
-## TLS server: not possible on this SDK
+## Three access modes
 
-`@ohos.net.socket` does expose a TLS **server**:
+| Mode | Compatibility | Passive sniffing | Active MITM |
+| --- | --- | --- | --- |
+| Plain HTTP | any browser | readable | rewritable |
+| Encrypted channel (this work) | client that bundles the crypto | ciphertext only | **not** protected |
+| Plain FTP | Windows Explorer, FileZilla, phones | readable | rewritable |
 
-```ts
-function constructTLSSocketServerInstance(): TLSSocketServer;
-interface TLSSocketServer {
-  listen(options: TLSConnectOptions): Promise<void>;
-  close(): Promise<void>;
-  getState(): Promise<SocketStateBase>;
-  setExtraOptions(options: TCPExtraOptions): Promise<void>;
-  getCertificate(): Promise<X509CertRawData>;
-  getProtocol(): Promise<string>;
-  on(type: 'connect' | 'close', callback: Callback<void>): void;   // no argument
-  on(type: 'error', callback: ErrorCallback): void;
-}
+The encrypted channel is an option beside the other two; nothing was removed.
+
+## Why TLS is not on that list
+
+The SDK exposes `constructTLSSocketServerInstance()`, and on the watch it starts: `TLS listening on 8443`, a TCP connect from a desktop succeeds, `getCertificate` works. The **handshake then fails** with an `error` event that carries neither code nor message, before the `connect` callback fires.
+
+Tried: RSA-2048/SHA-256 self-signed with SAN, key as PKCS#8; `secureOptions` both flat (`cert: string`) and as documented (`cert: [string]`, `ca`, `protocols: TLSv12`). Same failure each time. That is an observed failure of **this device image with this SDK**, not a claim that the platform cannot do TLS.
+
+(Aside: both `TCPSocketServer` and `TLSSocketServer` declare `on('connect', Callback<void>)`, yet the TCP server in this app demonstrably receives a connection object at runtime - so d.ts signatures are not proof about runtime behaviour either way.)
+
+## Protocol v2, as implemented
+
+```
+GET  /enc/hello            -> {sid, salt, iter=150000, chunk=262144, alg}
+                             both sides: master = PBKDF2-SHA256(code, salt, 150k)
+                                        kReq  = HKDF(master, "watch-files/req/v2")
+                                        kRes  = HKDF(master, "watch-files/res/v2")
+POST /enc/req {sid, seq, n, ct}   ct = AES-256-GCM(kReq, iv=n, plaintext=command)
+                               <- {seq, n, ct}   ct = AES-256-GCM(kRes, ...)
 ```
 
-The blocking detail is the `connect` callback type: `Callback<void>`. It carries **no connection object**, and the interface has no `message` event, no `send`, and no `getConnection`. A `TLSSocketConnection` with `send`/`close`/`on('message')` exists only on the **client** side, created by `TLSSocket.connect()`.
+- **Random 16-byte salt per session** - a fixed salt lets an attacker precompute against a code that is shown on a watch screen.
+- **Separate request and response keys** via HKDF labels, so a captured request cannot be replayed as a response.
+- **A fresh 12-byte nonce per frame**, sent with the frame.
+- **Strictly increasing `seq` per direction**; a frame with a sequence number already seen is refused before any decryption. A frame whose tag fails also burns its slot.
+- **No plaintext of the code, the CSRF token or any command** - the handshake is the only unencrypted exchange, and it carries a random salt, not the code.
+- Commands: `ping`, `list`, `get {p, off, len}` (256 KB chunks, `eof` flag), `put {p, name, off, data, last}` (writes `.upl-<name>`, renames on the last chunk).
+- Any failure (bad tag, bad sequence, unknown session, wrong key) answers `400` and does nothing else. **There is no fallback path to plaintext.**
 
-In other words the SDK can open a TLS listening socket and report its certificate and negotiated protocol, but it gives the application no way to read a request or write a response. An HTTPS server, or FTPS (`AUTH TLS` + `PROT P`), cannot be built on that.
+## Verification (watch, RTS-AL00)
 
-A probe confirmed the practical behaviour: with a self-signed certificate the server reports `TLS listening on 8443`, a TCP connect from the PC succeeds, the client's handshake then stalls and the server fires `error` with no code, because there is nothing to feed the handshake's application data to.
+`tools/Test-Enc.ps1` implements an independent client (PBKDF2 + HKDF + AES-GCM in .NET) and drives the watch over Wi-Fi. Run under **PowerShell 7** (`pwsh`), not Windows PowerShell 5.1.
 
-Two secondary lessons from the probe, worth keeping:
+```
+=== 1. handshake ===          PASS  (PBKDF2 150k on the watch: ~1.0 s)
+=== 2. round trip ===         PASS  ping -> pong, list -> real entries
+=== 3. replay ===             PASS  replayed sequence refused (400)
+=== 4. tampering ===          PASS  corrupted ciphertext refused (400)
+                              PASS  corrupted tag refused (400)
+=== 5. wrong access code ===  PASS  refused (400)
+=== 6. chunked 256 KB ===     PASS  upload, download, SHA-256 match
+=== 6. chunked 1 MB ===       PASS  upload, download, SHA-256 match (whole run 15 s)
+```
 
-- `AVPlayer`/socket style APIs that take PEM want the **key in PKCS#8** (the `PRIVATE KEY` label). A PKCS#1 key under that label fails with an empty error.
-- PEM files written into `resources/rawfile` were removed from the build tree by the host's security software; a source constant survived. Anything certificate-shaped has to live in code or a non-PEM extension.
+## The honest limits
 
-## What can be encrypted: the HTTP path
+1. **No protection against an active attacker.** The page and its JavaScript arrive over plain HTTP; anyone who can rewrite that traffic can replace the crypto with something that leaks the code and the files. Only TLS (or a trusted native client) closes this.
+2. **A 32-bit access code is not a password.** With the salt exposed by `/enc/hello`, an attacker can guess offline. At 150k PBKDF2 iterations a GPU still tries thousands of candidates per second, so 2^32 is hours, not years. Mitigations in place: at most 20 handshakes per minute, 10-minute session lifetime, a new code on every app start. It is a LAN convenience token, not a secret to bet data on.
+3. **The browser cannot use this yet.** `crypto.subtle` requires a secure context and this origin is plain HTTP. The audited library (`@noble/ciphers` + `@noble/hashes`, MIT) is bundled and served at `/enc.js`, but the page still needs to be wired to protocol v2; until then the encrypted channel is exercised by native/desktop clients (as in the test above) and the page's `加密` button says so instead of pretending.
+4. **Hand-rolling was rejected.** A subtly wrong GHASH yields a tag check that never fails - worse than no encryption on a file server.
 
-The web UI is the one channel where this app controls both ends - the server and the page it serves. That makes application-layer encryption viable without TLS:
+## Third-party code
 
-| Piece | Design |
-| --- | --- |
-| Key material | the one-time access code (6 hex) is already shown on the watch and typed in the browser; derive a 256-bit key with PBKDF2-SHA256 over a stored salt, 100k iterations |
-| Cipher | AES-256-GCM, random 96-bit IV per message, 128-bit tag appended |
-| Transport | the existing HTTP POST/GET bodies carry base64 ciphertext; headers stay cleartext (they carry no file names) |
-| Browser side | WebCrypto (`crypto.subtle.importKey` / `encrypt` / `decrypt`) - available in the watch's WebView-equivalent browser and in any desktop browser |
-| Server side | `@kit.CryptoArchitectureKit` `cryptoFramework.createSymKeyGenerator('AES256')` + `createCipher('AES256|GCM|NoPadding')` |
-| Replay / tamper | the GCM tag covers the body; a monotonically increasing nonce prefix in each request defeats replay |
-| What it does not protect | the login itself (the access code would be sent in clear on the first exchange unless a PAKE is used), and traffic analysis |
+| Package | Version | License | Size in the HAP |
+| --- | --- | --- | --- |
+| `@noble/ciphers` | 2.4.0 | MIT | bundled together, 18.5 KB |
+| `@noble/hashes` | 2.4.0 | MIT | (esbuild IIFE, minified) |
 
-This protects file contents, file names inside bodies and command payloads from passive sniffing on the LAN. It does **not** authenticate the server to the browser (an active MITM could serve a modified page that leaks the code) - that is precisely what TLS provides and this SDK cannot.
-
-## What cannot be encrypted: FTP
-
-FTP clients are third-party (Windows Explorer, FileZilla, phones). They speak plain FTP or FTPS; there is no way to teach them a custom cipher. Since FTPS is impossible, the FTP service stays plaintext. The realistic options are:
-
-1. keep FTP for convenience and treat it as LAN-only (current state, random one-shot credentials reduce but do not remove the exposure);
-2. drop FTP and keep only the (optionally encrypted) web UI;
-3. keep FTP but restrict it to a bound interface / localhost-only and use the web UI for anything sensitive.
-
-## Recommendation
-
-Implement the AES-GCM layer for the web UI as an opt-in "加密传输" switch, and document that FTP is plaintext by nature. That is the most encryption this hardware and SDK allow, and it is honest about what it does and does not buy.
+Bundled offline into `resources/rawfile/noble.js` and served from the app; no CDN, so the watch works without internet. `crypto.getRandomValues` supplies nonces in the browser.
 
 ## Status
 
-**Implemented: the encrypted channel on the watch side.**
-
-`services/SecretBox.ets` derives an AES-256 key from the access code with PBKDF2-SHA256 (10000 iterations, salt `watch-files-v1`) and `HttpServer` serves `POST /enc`: a JSON envelope `{iv,tag,data}`, base64, whose plaintext is a command (`ping`, `list`, `download` up to 512 KB). The CSRF token travels inside the ciphertext.
-
-Verified end-to-end against the watch from a desktop client (PowerShell: `Rfc2898DeriveBytes` + `AesGcm`):
-
-```
-ping  -> {"ok":true,"echo":"pong"}
-list  -> {"ok":true,"p":"/","entries":[{"name":"readme.txt",...}, ...]}
-```
-
-**Blocked: the browser side.** `crypto.subtle` exists only in a *secure context*; this page is served over plain HTTP from the watch's IP, so the browser does not expose WebCrypto at all (`crypto.getRandomValues` still works, `crypto.subtle` does not). The page's `加密` button therefore reports the limitation instead of failing silently.
-
-Hand-rolling AES-GCM in JavaScript was considered and rejected: a subtly wrong GHASH yields a tag check that never fails, which is worse than no encryption, and this is a file server. The two honest ways forward are
-
-1. ship a vetted JS crypto library (e.g. a reviewable AES-GCM build) inside the page, or
-2. keep the encrypted channel for native/desktop clients, where the platform's own crypto is available.
-
-Both the TLS dead end and the secure-context rule point the same way: without TLS the browser is structurally unable to do strong crypto on this origin.
-
-## TLS attempt, in detail
-
-The SDK exposes `constructTLSSocketServerInstance()`, and it starts: `TLS listening on 8443`, a TCP connect from the desktop succeeds, `getCertificate` is available. The handshake then fails with an error object that carries neither code nor message, before the `connect` callback fires.
-
-Tried: self-signed RSA-2048/SHA-256 with SAN, key as PKCS#8 in a `PRIVATE KEY` envelope; `secureOptions` in both the flat (`cert: string`) and documented (`cert: [string]`, `ca`, `protocols: TLSv12`) forms. All attempts fail the same way.
-
-Note on the d.ts: both `TCPSocketServer` and `TLSSocketServer` declare `on('connect', Callback<void>)`, yet the TCP server in this app demonstrably receives a connection object at runtime. So the declaration alone does not prove the TLS server lacks a data path - the failure is at the TLS layer, not in the callback typing.
+- watch side: **implemented and verified** (11/11 checks, 256 KB and 1 MB round trips)
+- browser side: **pending** - bundle served, page wiring to v2 not done
+- FTP/HTTP plaintext modes: unchanged and still the default
