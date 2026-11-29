@@ -36,7 +36,7 @@ POST /enc/req {sid, seq, n, ct}   ct = AES-256-GCM(kReq, iv=n, plaintext=command
 - **Random 16-byte salt per session** - a fixed salt lets an attacker precompute against a code that is shown on a watch screen.
 - **Separate request and response keys** via HKDF labels, so a captured request cannot be replayed as a response.
 - **A fresh 12-byte nonce per frame**, sent with the frame.
-- **Strictly increasing `seq` per direction**; a frame with a sequence number already seen is refused before any decryption. A frame whose tag fails also burns its slot.
+- **Strictly increasing seq per direction**; a frame with a sequence number already seen is refused before any decryption. The sequence is committed **only after the tag verifies** - committing it on a failed frame would let an on-path attacker burn the legitimate client's next number and kill the session. A session is dropped after 5 failed frames, and a repeated nonce inside a session is refused outright.
 - **No plaintext of the code, the CSRF token or any command** - the handshake is the only unencrypted exchange, and it carries a random salt, not the code.
 - Commands: `ping`, `list`, `get {p, off, len}` (256 KB chunks, `eof` flag), `put {p, name, off, data, last}` (writes `.upl-<name>`, renames on the last chunk).
 - Any failure (bad tag, bad sequence, unknown session, wrong key) answers `400` and does nothing else. **There is no fallback path to plaintext.**
@@ -77,3 +77,4 @@ Bundled offline into `resources/rawfile/noble.js` and served from the app; no CD
 - watch side: **implemented and verified** (11/11 checks, 256 KB and 1 MB round trips)
 - browser side: **pending** - bundle served, page wiring to v2 not done
 - FTP/HTTP plaintext modes: unchanged and still the default
+

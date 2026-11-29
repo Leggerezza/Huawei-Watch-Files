@@ -40,6 +40,8 @@ class EncSession {
   kReq: GcmKey | null = null;
   kRes: GcmKey | null = null;
   lastSeq: number = 0;
+  failCount: number = 0;
+  usedNonces: Set<string> = new Set<string>();
   replySeq: number = 0;
   createdAt: number = 0;
 }
@@ -136,15 +138,27 @@ export class EncChannel {
     if (nonce.length !== NONCE_BYTES) {
       return null;
     }
+    // A repeated nonce under the same key is fatal for GCM, so it is refused
+    // outright; the set is bounded by the session lifetime.
+    if (s.usedNonces.has(nonceB64)) {
+      hilog.warn(0x0100, 'WatchCrypt', 'nonce reuse refused sid=%{public}s', sid);
+      return null;
+    }
     const payload: Uint8Array = fromBase64(ctB64);
     const plain: Uint8Array | null = await kReq.decrypt(payload, nonce);
     if (plain === null) {
-      // The tag did not verify: refuse, and advance the sequence anyway so a
-      // tamperer cannot retry the same slot with a valid frame.
-      s.lastSeq = seq;
-      hilog.warn(0x0100, 'WatchCrypt', 'gcm rejected a frame sid=%{public}s', sid);
+      // The tag did not verify. Do NOT advance lastSeq: doing so would let an
+      // on-path attacker burn the legitimate client's next sequence number and
+      // break the session. Instead count the failure and drop the session after
+      // a few attempts, which also bounds guess attempts per handshake.
+      s.failCount += 1;
+      hilog.warn(0x0100, 'WatchCrypt', 'gcm rejected a frame sid=%{public}s fails=%{public}d', sid, s.failCount);
+      if (s.failCount >= 5) {
+        this.sessions.delete(sid);
+      }
       return null;
     }
+    s.usedNonces.add(nonceB64);
     s.lastSeq = seq;
     let result: string = '{"ok":false,"error":"unknown op"}';
     try {
@@ -256,4 +270,5 @@ export function jsonBool(text: string, key: string): boolean {
   }
   return text.substring(start, start + 4) === 'true';
 }
+
 

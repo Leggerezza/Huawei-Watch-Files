@@ -227,9 +227,9 @@ export struct ImageViewer {
               .onActionUpdate((event: GestureEvent) => {
                 if (ZOOM_STEPS[this.zoomIndex] > 1) {
                   // Damped: a 1:1 drag felt like the picture ran away under the
-                  // finger, so the image moves at 22% of the gesture.
-                  this.dx = this.dx + event.offsetX * 0.22;
-                  this.dy = this.dy + event.offsetY * 0.22;
+                  // finger, so the image moves at 12% of the gesture.
+                  this.dx = this.dx + event.offsetX * 0.12;
+                  this.dy = this.dy + event.offsetY * 0.12;
                   this.clampPan();
                 }
               })
@@ -369,6 +369,7 @@ export struct ImageViewer {
     })
   }
 }
+
 
 
 

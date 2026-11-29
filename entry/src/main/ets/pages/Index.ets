@@ -158,6 +158,10 @@ struct Index {
   private hub: ServerHub | null = null;
   private started: boolean = false;
   private placeholder: FileDataPlaceholder = new FileDataPlaceholder();
+  private bucketScroller: ListScroller = new ListScroller();
+  private fileScroller: ListScroller = new ListScroller();
+  private crownAccum: number = 0;
+  private crownLockUntil: number = 0;
 
   aboutToAppear(): void {
     const ctx: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
@@ -421,6 +425,32 @@ struct Index {
     const next: number = (this.videoIndex + delta + this.videoList.length) % this.videoList.length;
     this.videoIndex = next;
     this.openCurrentVideo();
+  }
+
+  /** Height of one page: the pane between header and tab bar. */
+  private pageHeight(): number {
+    return 233 - TOP_PAD_VP - BOTTOM_PAD_VP - HEADER_VP - TAB_VP;
+  }
+
+  /** Crown turns one page per notch, with the same gate as the reader. */
+  private crownToNextPage(event: CrownEvent, scroller: ListScroller, index: number, total: number): void {
+    if (Date.now() < this.crownLockUntil) {
+      return;
+    }
+    this.crownAccum += event.degree;
+    if (this.crownAccum > 12) {
+      this.crownAccum = 0;
+      this.crownLockUntil = Date.now() + 220;
+      if (index + 1 < total) {
+        scroller.scrollToIndex(index + 1, true, ScrollAlign.START);
+      }
+    } else if (this.crownAccum < -12) {
+      this.crownAccum = 0;
+      this.crownLockUntil = Date.now() + 220;
+      if (index > 0) {
+        scroller.scrollToIndex(index - 1, true, ScrollAlign.START);
+      }
+    }
   }
 
   private isAudioExt(name: string): boolean {
@@ -704,37 +734,48 @@ struct Index {
   filesPane() {
     Column() {
       this.header()
-      // One item per screen: a vertical Swiper snaps page by page, which is
-      // what makes the text big enough to read on a 466 px circle.
+      // One item per screen, snapped. A List rather than a Swiper: List has
+      // friction() and scrollSnapAlign(), and it takes a crown handler, which a
+      // Swiper cannot - the crown did nothing on these pages before.
       if (this.tab === 0 && this.filter.length === 0) {
-        Swiper() {
+        List({ scroller: this.bucketScroller }) {
           ForEach(this.buckets, (stat: BucketStat) => {
-            this.bucketPage(stat)
+            ListItem() {
+              this.bucketPage(stat)
+            }
+            .height(this.pageHeight())
           }, (stat: BucketStat) => stat.name)
         }
         .width('100%')
         .layoutWeight(1)
-        .vertical(true)
-        .indicator(false)
-        .loop(false)
-        .duration(220)
-        .onChange((index: number) => {
-          this.bucketPageIndex = index;
+        .scrollBar(BarState.Off)
+        .edgeEffect(EdgeEffect.Spring)
+        .scrollSnapAlign(ScrollSnapAlign.START)
+        .onScrollIndex((start: number) => {
+          this.bucketPageIndex = start;
+        })
+        .onDigitalCrown((event: CrownEvent) => {
+          this.crownToNextPage(event, this.bucketScroller, this.bucketPageIndex, this.buckets.length);
         })
       } else {
-        Swiper() {
+        List({ scroller: this.fileScroller }) {
           ForEach(this.items, (item: FileItem, index: number) => {
-            this.filePage(item, index)
+            ListItem() {
+              this.filePage(item, index)
+            }
+            .height(this.pageHeight())
           }, (item: FileItem) => `${item.path}`)
         }
         .width('100%')
         .layoutWeight(1)
-        .vertical(true)
-        .indicator(false)
-        .loop(false)
-        .duration(220)
-        .onChange((index: number) => {
-          this.filePageIndex = index;
+        .scrollBar(BarState.Off)
+        .edgeEffect(EdgeEffect.Spring)
+        .scrollSnapAlign(ScrollSnapAlign.START)
+        .onScrollIndex((start: number) => {
+          this.filePageIndex = start;
+        })
+        .onDigitalCrown((event: CrownEvent) => {
+          this.crownToNextPage(event, this.fileScroller, this.filePageIndex, this.items.length);
         })
       }
       if (this.note.length > 0) {
@@ -1229,6 +1270,8 @@ class FileDataPlaceholder implements IDataSource {
   unregisterDataChangeListener(listener: DataChangeListener): void {
   }
 }
+
+
 
 
 
