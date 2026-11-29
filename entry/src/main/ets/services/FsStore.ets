@@ -313,6 +313,40 @@ export class FsStore {
   }
 
   /** First `count` bytes of a file, for signature checks. */
+  /** Whole file as bytes, used by the encrypted download path. */
+  readAll(realPath: string, maxBytes: number): number[] {
+    const out: number[] = [];
+    let file: fs.File | null = null;
+    try {
+      file = fs.openSync(realPath, fs.OpenMode.READ_ONLY);
+      const buf: ArrayBuffer = new ArrayBuffer(Math.min(maxBytes, 64 * 1024));
+      let offset: number = 0;
+      while (offset < maxBytes) {
+        const n: number = fs.readSync(file.fd, buf, { offset: offset, length: buf.byteLength });
+        if (n <= 0) {
+          break;
+        }
+        const view: Uint8Array = new Uint8Array(buf);
+        for (let i = 0; i < n; i++) {
+          out.push(view[i]);
+        }
+        offset += n;
+        if (n < buf.byteLength) {
+          break;
+        }
+      }
+    } catch (e) {
+    } finally {
+      if (file !== null) {
+        try {
+          fs.closeSync(file);
+        } catch (e) {
+        }
+      }
+    }
+    return out;
+  }
+
   readHead(realPath: string, count: number): number[] {
     const out: number[] = [];
     let file: fs.File | null = null;
@@ -337,3 +371,4 @@ export class FsStore {
     return out;
   }
 }
+

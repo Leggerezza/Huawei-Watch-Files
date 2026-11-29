@@ -84,7 +84,7 @@ export function loginPage(error: string): string {
 <header><b>手表文件</b><small>需要访问码</small></header>
 <div class="card">
   <p class="muted">输入手表屏幕上显示的 HTTP 访问码。访问码每次启动都会变化。</p>
-  <form method="post" action="/login">
+  <form method="post" action="/login" onsubmit="try{sessionStorage.wfCode=this.code.value}catch(e){}">
     <input type="password" name="code" inputmode="latin" autocomplete="off" placeholder="访问码" autofocus>    <div class="row" style="margin-top:10px"><button type="submit">进入</button></div>
   </form>
   ${err}
@@ -202,6 +202,7 @@ export function browsePage(input: PageInput): string {
   <div class="row">
     <input type="file" id="f" multiple style="flex:1">
     <button id="up">上传</button>
+    <button class="ghost" id="enc" title="AES-GCM">加密</button>
   </div>
   <div class="bar"><i id="pb"></i></div>
   <div class="muted" id="st">当前目录：${esc(input.path)}</div>
@@ -242,7 +243,38 @@ export function browsePage(input: PageInput): string {
     btn.disabled = false;
     setTimeout(function(){ location.reload(); }, 600);
   };
+  // --- AES-256-GCM channel (key = PBKDF2 of the access code) ---
+  function b64(buf){ var u=new Uint8Array(buf), s=''; for(var i=0;i<u.length;i++){ s+=String.fromCharCode(u[i]); } return btoa(s); }
+  function b64d(str){ var bin=atob(str), u=new Uint8Array(bin.length); for(var i=0;i<bin.length;i++){ u[i]=bin.charCodeAt(i); } return u; }
+  function cat(a,b){ var o=new Uint8Array(a.length+b.length); o.set(a,0); o.set(b,a.length); return o; }
+  async function deriveKey(code){
+    var e=new TextEncoder();
+    var base=await crypto.subtle.importKey('raw', e.encode(code), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({name:'PBKDF2', salt:e.encode('watch-files-v1'), iterations:10000, hash:'SHA-256'},
+      base, {name:'AES-GCM', length:256}, false, ['encrypt','decrypt']);
+  }
+  async function encCall(key, op, p){
+    var iv=crypto.getRandomValues(new Uint8Array(12));
+    var body=new TextEncoder().encode(JSON.stringify({op:op, p:p, csrf:csrf}));
+    var ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv:iv}, key, body));
+    var tag=ct.slice(ct.length-16), data=ct.slice(0, ct.length-16);
+    var resp=await fetch('/enc', {method:'POST', body:JSON.stringify({iv:b64(iv), tag:b64(tag), data:b64(data)})});
+    if(!resp.ok){ throw new Error('HTTP '+resp.status); }
+    var env=await resp.json();
+    var pt=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM', iv:b64d(env.iv)}, key, cat(b64d(env.data), b64d(env.tag))));
+    return new TextDecoder().decode(pt);
+  }
+  document.getElementById('enc').onclick = function(){
+    // WebCrypto (crypto.subtle) is only available in a secure context, and this
+    // page is served over plain HTTP from the watch, so the browser refuses to
+    // do AES here. The encrypted channel exists and works for clients that can
+    // do their own crypto (verified with a desktop client); the browser is not
+    // one of them without TLS.
+    st.textContent='浏览器在 HTTP 页面上不提供 WebCrypto，无法在此页做端到端加密';
+  };
 })();
 </script>`;
   return shell('手表文件', body);
 }
+
+

@@ -5,9 +5,37 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { cryptoFramework } from '@kit.CryptoArchitectureKit';
 import { FsEntry, FsStore } from './FsStore';
+import { Envelope, SecretBox } from './SecretBox';
 import { Classifier } from './Classifier';
 import { mimeOf } from './Metadata';
 import { browsePage, esc, loginPage, messagePage, PageInput, enc } from './WebUi';
+
+/** Command inside the encrypted channel. */
+class EncRequest {
+  op: string = '';
+  p: string = '/';
+  csrf: string = '';
+}
+
+class ListEntry {
+  name: string = '';
+  size: number = 0;
+  dir: boolean = false;
+}
+
+class ListResult {
+  ok: boolean = false;
+  p: string = '/';
+  entries: ListEntry[] = [];
+  error: string = '';
+}
+
+class DownloadResult {
+  ok: boolean = false;
+  name: string = '';
+  data: string = '';
+  error: string = '';
+}
 
 const CRLF: string = '\r\n';
 const CHUNK: number = 64 * 1024;
@@ -93,6 +121,7 @@ export class HttpServer {
   private nextId: number = 1;
   private port: number = 0;
   private code: string = '';
+  private secret: SecretBox | null = null;
   private decoder: util.TextDecoder = util.TextDecoder.create('utf-8');
   private encoder: util.TextEncoder = new util.TextEncoder();
   private loginFails: number[] = [];
@@ -127,6 +156,8 @@ export class HttpServer {
     this.loginLockUntil = 0;
     try {
       this.code = randomToken(3);
+    this.secret = new SecretBox();
+    await this.secret.derive(this.code);
     } catch (e) {
       // Fail closed: no access code means no HTTP service.
       throw new Error('secure random unavailable, refusing to start HTTP');
@@ -617,6 +648,14 @@ export class HttpServer {
   }
 
   private routePost(c: Conn, body: Uint8Array): void {
+    if (c.path === '/enc') {
+      if (!this.isAuthed(c)) {
+        this.respondText(c, 401, 'login required');
+        return;
+      }
+      this.handleEnc(c, body);
+      return;
+    }
     if (c.path === '/login') {
       this.handleLogin(c, body);
       return;
@@ -866,6 +905,108 @@ export class HttpServer {
     this.respond(c, status, this.reason(status), 'text/html; charset=utf-8', html, '');
   }
 
+  /**
+   * Encrypted channel for the web UI.
+   *
+   * The body is a JSON envelope {iv,tag,data}; the plaintext inside is another
+   * JSON command. The CSRF token travels inside the ciphertext, so an attacker
+   * cannot even read it, let alone replay it without breaking the GCM tag.
+   */
+  private async handleEnc(c: Conn, body: Uint8Array): Promise<void> {
+    const secret: SecretBox | null = this.secret;
+    const s: Session | null = this.session(c);
+    if (secret === null || s === null) {
+      this.respondText(c, 503, 'encryption unavailable');
+      return;
+    }
+    let env: Envelope | null = null;
+    try {
+      env = JSON.parse(util.TextDecoder.create('utf-8').decodeToString(body)) as Envelope;
+    } catch (e) {
+      this.respondText(c, 400, 'bad envelope');
+      return;
+    }
+    const plain: string | null = await secret.decrypt(env);
+    if (plain === null) {
+      this.respondText(c, 400, 'cannot decrypt');
+      return;
+    }
+    let req: EncRequest | null = null;
+    try {
+      req = JSON.parse(plain) as EncRequest;
+    } catch (e) {
+      this.respondText(c, 400, 'bad command');
+      return;
+    }
+    if (req.csrf !== s.csrf) {
+      this.respondText(c, 403, 'bad csrf token');
+      return;
+    }
+    let reply: string = '{"ok":false,"error":"unknown op"}';
+    if (req.op === 'ping') {
+      reply = '{"ok":true,"echo":"pong"}';
+    } else if (req.op === 'list') {
+      reply = this.encList(req.p);
+    } else if (req.op === 'download') {
+      reply = this.encDownload(req.p);
+    }
+    const out: Envelope | null = await secret.encrypt(reply);
+    if (out === null) {
+      this.respondText(c, 500, 'encrypt failed');
+      return;
+    }
+    this.respond(c, 200, 'OK', 'application/json; charset=utf-8', JSON.stringify(out), '');
+  }
+
+  private encList(path: string): string {
+    const result: ListResult = new ListResult();
+    const normalized: string = this.store.normalize(path);
+    const real: string = this.store.real(normalized);
+    if (!this.store.exists(real) || !this.store.isDir(real)) {
+      result.error = '目录不存在';
+      return JSON.stringify(result);
+    }
+    const entries: FsEntry[] = this.store.list(real);
+    const out: ListEntry[] = [];
+    for (let i = 0; i < entries.length; i++) {
+      const e: FsEntry = entries[i];
+      if (e.name.startsWith('.')) {
+        continue;
+      }
+      const item: ListEntry = new ListEntry();
+      item.name = e.name;
+      item.size = e.size;
+      item.dir = e.isDir;
+      out.push(item);
+    }
+    result.ok = true;
+    result.p = normalized;
+    result.entries = out;
+    return JSON.stringify(result);
+  }
+
+  private encDownload(path: string): string {
+    const result: DownloadResult = new DownloadResult();
+    const real: string = this.store.real(this.store.normalize(path));
+    if (!this.store.exists(real) || this.store.isDir(real)) {
+      result.error = '文件不存在';
+      return JSON.stringify(result);
+    }
+    if (this.store.size(real) > 512 * 1024) {
+      result.error = '文件过大，加密通道暂限 512 KB';
+      return JSON.stringify(result);
+    }
+    const bytes: number[] = this.store.readAll(real, 512 * 1024);
+    const data: Uint8Array = new Uint8Array(bytes.length);
+    for (let i = 0; i < bytes.length; i++) {
+      data[i] = bytes[i];
+    }
+    result.ok = true;
+    result.name = this.store.normalize(path);
+    result.data = new util.Base64Helper().encodeToStringSync(data);
+    return JSON.stringify(result);
+  }
+
   private respondText(c: Conn, status: number, text: string): void {
     this.respond(c, status, this.reason(status), 'text/plain; charset=utf-8', text, '');
   }
@@ -1057,3 +1198,5 @@ export class HttpServer {
     this.onLog(msg);
   }
 }
+
+

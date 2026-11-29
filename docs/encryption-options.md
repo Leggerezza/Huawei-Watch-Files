@@ -63,4 +63,30 @@ Implement the AES-GCM layer for the web UI as an opt-in "加密传输" switch, a
 
 ## Status
 
-Nothing of the above is implemented yet. The TLS probe was removed from the app after it proved the dead end; this document is the design and the negative result.
+**Implemented: the encrypted channel on the watch side.**
+
+`services/SecretBox.ets` derives an AES-256 key from the access code with PBKDF2-SHA256 (10000 iterations, salt `watch-files-v1`) and `HttpServer` serves `POST /enc`: a JSON envelope `{iv,tag,data}`, base64, whose plaintext is a command (`ping`, `list`, `download` up to 512 KB). The CSRF token travels inside the ciphertext.
+
+Verified end-to-end against the watch from a desktop client (PowerShell: `Rfc2898DeriveBytes` + `AesGcm`):
+
+```
+ping  -> {"ok":true,"echo":"pong"}
+list  -> {"ok":true,"p":"/","entries":[{"name":"readme.txt",...}, ...]}
+```
+
+**Blocked: the browser side.** `crypto.subtle` exists only in a *secure context*; this page is served over plain HTTP from the watch's IP, so the browser does not expose WebCrypto at all (`crypto.getRandomValues` still works, `crypto.subtle` does not). The page's `加密` button therefore reports the limitation instead of failing silently.
+
+Hand-rolling AES-GCM in JavaScript was considered and rejected: a subtly wrong GHASH yields a tag check that never fails, which is worse than no encryption, and this is a file server. The two honest ways forward are
+
+1. ship a vetted JS crypto library (e.g. a reviewable AES-GCM build) inside the page, or
+2. keep the encrypted channel for native/desktop clients, where the platform's own crypto is available.
+
+Both the TLS dead end and the secure-context rule point the same way: without TLS the browser is structurally unable to do strong crypto on this origin.
+
+## TLS attempt, in detail
+
+The SDK exposes `constructTLSSocketServerInstance()`, and it starts: `TLS listening on 8443`, a TCP connect from the desktop succeeds, `getCertificate` is available. The handshake then fails with an error object that carries neither code nor message, before the `connect` callback fires.
+
+Tried: self-signed RSA-2048/SHA-256 with SAN, key as PKCS#8 in a `PRIVATE KEY` envelope; `secureOptions` in both the flat (`cert: string`) and documented (`cert: [string]`, `ca`, `protocols: TLSv12`) forms. All attempts fail the same way.
+
+Note on the d.ts: both `TCPSocketServer` and `TLSSocketServer` declare `on('connect', Callback<void>)`, yet the TCP server in this app demonstrably receives a connection object at runtime. So the declaration alone does not prove the TLS server lacks a data path - the failure is at the TLS layer, not in the callback typing.
