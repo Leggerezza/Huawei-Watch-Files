@@ -1,6 +1,6 @@
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { FtpServer, FtpStatus } from './FtpServer';
 import { HttpServer, HttpStatus } from './HttpServer';
+import { FtpServer, FtpStatus } from './FtpServer';
 import { FsStore } from './FsStore';
 import { inspect, MediaInfo, MediaKind, Playability } from './Metadata';
 import { imageInfo, ImageMeta } from './MediaBackend';
@@ -10,12 +10,12 @@ export class ServerStatus {
   running: boolean = false;
   ip: string = '';
   root: string = '';
+  ftpRunning: boolean = false;
   ftpPort: number = 0;
   ftpUser: string = '';
   ftpPass: string = '';
   httpPort: number = 0;
   httpCode: string = '';
-  ftpClients: number = 0;
 }
 
 /**
@@ -23,8 +23,8 @@ export class ServerStatus {
  * snapshot; it does not know that there are two servers, nor how either works.
  */
 export class ServerHub {
-  private ftp: FtpServer = new FtpServer();
   private http: HttpServer = new HttpServer();
+  private ftp: FtpServer = new FtpServer();
   private store: FsStore = new FsStore('');
   private ip: string = '';
   private root: string = '';
@@ -36,14 +36,20 @@ export class ServerHub {
   };
 
   constructor() {
-    this.ftp.onLog = (msg: string) => this.onLog(msg);
     this.http.onLog = (msg: string) => this.onLog(msg);
+    this.ftp.onLog = (msg: string) => this.onLog(msg);
     this.ftp.onStatus = (st: FtpStatus) => this.emit();
+    this.http.onEncUsed = () => {
+      if (this.ftp.isRunning()) {
+        this.stopFtp();
+        this.onLog('加密模式启用，已自动停止 FTP');
+      }
+    };
     this.http.onStatus = (st: HttpStatus) => this.emit();
   }
 
   isRunning(): boolean {
-    return this.ftp.isRunning() || this.http.isRunning();
+    return this.http.isRunning() || this.ftp.isRunning();
   }
 
   status(): ServerStatus {
@@ -51,12 +57,12 @@ export class ServerHub {
     st.running = this.isRunning();
     st.ip = this.ip;
     st.root = this.root;
+    st.ftpRunning = this.ftp.isRunning();
     st.ftpPort = this.ftp.currentPort();
-    st.httpPort = this.http.status().port;
     st.ftpUser = this.ftp.status().user;
     st.ftpPass = this.ftp.status().pass;
+    st.httpPort = this.http.status().port;
     st.httpCode = this.http.status().code;
-    st.ftpClients = this.ftp.status().clients;
     return st;
   }
 
@@ -75,16 +81,23 @@ export class ServerHub {
       this.onLog(`cleaned ${swept} stale upload temp file(s)`);
     }
     try {
-      await this.ftp.start(root, ip);
-    } catch (e) {
-      this.onLog(`FTP start failed: ${(e as Error).message}`);
-    }
-    try {
       await this.http.start(root, ip, encBundle, encClient);
     } catch (e) {
       this.onLog(`HTTP start failed: ${(e as Error).message}`);
     }
     this.startupProbe = await this.inspectSample();
+    this.emit();
+  }
+
+  /** FTP is opt-in: nothing in start() touches it. */
+  async startFtp(): Promise<FtpStatus> {
+    const st: FtpStatus = await this.ftp.start(this.root, this.ip);
+    this.emit();
+    return st;
+  }
+
+  async stopFtp(): Promise<void> {
+    await this.ftp.stop();
     this.emit();
   }
 
@@ -134,5 +147,9 @@ export class ServerHub {
     this.onStatus(this.status());
   }
 }
+
+
+
+
 
 

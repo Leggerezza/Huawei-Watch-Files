@@ -128,6 +128,9 @@ export class HttpServer {
   private enc: EncChannel = new EncChannel();
   private encBundle: string = '';
   private encClient: string = '';
+  /** Fired on every encrypted handshake; the hub uses it to stop FTP. */
+  onEncUsed: () => void = () => {
+  };
   private helloTimes: number[] = [];
   private decoder: util.TextDecoder = util.TextDecoder.create('utf-8');
   private encoder: util.TextEncoder = new util.TextEncoder();
@@ -633,6 +636,18 @@ export class HttpServer {
   }
 
   private routeGet(c: Conn): void {
+    // Whitelist, not a blocklist: nothing outside it is reachable, and every
+    // rejection is a constant 410 so it cannot leak a name or a structure.
+    if (c.path === '/') {
+      this.respond(c, 302, 'Found', 'text/plain; charset=utf-8', '', '/enc');
+      return;
+    }
+    const allowed: boolean = c.path === '/enc' || c.path === '/enc.js' ||
+      c.path === '/enc-client.js' || c.path === '/enc/hello' || c.path === '/favicon.ico';
+    if (!allowed) {
+      this.respond(c, 410, 'Gone', 'text/plain; charset=utf-8', 'gone', '');
+      return;
+    }
     if (c.path === '/enc/hello') {
       // Handshake before login on purpose: in encrypted mode the access code
       // must never travel over plaintext HTTP, so the client proves knowledge
@@ -681,6 +696,10 @@ export class HttpServer {
   }
 
   private routePost(c: Conn, body: Uint8Array): void {
+    if (c.path !== '/enc/req') {
+      this.respond(c, 410, 'Gone', 'text/plain; charset=utf-8', 'gone', '');
+      return;
+    }
     if (c.path === '/enc/req') {
       this.handleEncRequest(c, body);
       return;
@@ -949,6 +968,8 @@ export class HttpServer {
       return;
     }
     this.helloTimes.push(now);
+    // Encrypted mode and FTP are mutually exclusive: FTP is plaintext.
+    this.onEncUsed();
     const reply = await this.enc.hello();
     if (reply.sid.length === 0) {
       this.respondText(c, 500, 'key derivation failed');
@@ -1170,6 +1191,8 @@ export class HttpServer {
     this.onLog(msg);
   }
 }
+
+
 
 
 

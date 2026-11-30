@@ -145,6 +145,7 @@ struct Index {
   @State running: boolean = false;
   @State busy: boolean = false;
   @State ip: string = '0.0.0.0';
+  @State ftpRunning: boolean = false;
   @State ftpPort: number = 0;
   @State ftpUser: string = '';
   @State ftpPass: string = '';
@@ -184,12 +185,12 @@ struct Index {
     const hub: ServerHub = new ServerHub();
     hub.onStatus = (st: ServerStatus) => {
       this.running = st.running;
+      this.ftpRunning = st.ftpRunning;
       this.ftpPort = st.ftpPort;
       this.ftpUser = st.ftpUser;
       this.ftpPass = st.ftpPass;
       this.httpPort = st.httpPort;
       this.httpCode = st.httpCode;
-      this.clients = st.ftpClients;
       if (st.ip.length > 0) {
         this.ip = st.ip;
       }
@@ -254,6 +255,48 @@ struct Index {
       return util.TextDecoder.create('utf-8').decodeToString(data);
     } catch (e) {
       return '';
+    }
+  }
+
+  /** FTP is plaintext; enabling it is an explicit, warned choice. */
+  private confirmFtp(): void {
+    AlertDialog.show({
+      title: '开启 FTP（明文）',
+      message: 'FTP 不加密：同一网络内的任何人都可能看到账号与文件内容。' +
+        '请仅在可信局域网使用，用完立即停止。开启加密网页访问会自动停止 FTP。',
+      primaryButton: {
+        value: '取消',
+        action: () => {
+        }
+      },
+      secondaryButton: {
+        value: '开启',
+        fontColor: '#FCA5A5',
+        action: () => {
+          this.enableFtp();
+        }
+      }
+    });
+  }
+
+  private async enableFtp(): Promise<void> {
+    const hub: ServerHub | null = this.hub;
+    if (hub === null) {
+      return;
+    }
+    try {
+      await hub.startFtp();
+      this.pushLog('FTP 已开启（明文）');
+    } catch (e) {
+      this.pushLog('FTP 启动失败');
+    }
+  }
+
+  private async disableFtp(): Promise<void> {
+    const hub: ServerHub | null = this.hub;
+    if (hub !== null) {
+      await hub.stopFtp();
+      this.pushLog('FTP 已停止');
     }
   }
 
@@ -882,12 +925,20 @@ struct Index {
       Text(this.ip)
         .fontSize(12)
         .fontColor('#FFFFFF')
-      Text(this.ftpPort > 0 ? `FTP ${this.ftpPort} ${this.ftpUser}/${this.ftpPass}` : 'FTP 未启动')
-        .fontSize(8)
-        .fontColor('#93C5FD')
       Text(this.httpPort > 0 ? `网页 ${this.httpPort} 码 ${this.httpCode}` : '网页未启动')
         .fontSize(8)
         .fontColor('#FDE68A')
+      // FTP is plaintext and therefore opt-in; tapping asks for confirmation.
+      Text(this.ftpRunning ? `FTP ${this.ftpPort} ${this.ftpUser}/${this.ftpPass}（明文）` : 'FTP 未开启（点此开启）')
+        .fontSize(8)
+        .fontColor(this.ftpRunning ? '#FCA5A5' : '#6B7280')
+        .onClick(() => {
+          if (this.ftpRunning) {
+            this.disableFtp();
+          } else {
+            this.confirmFtp();
+          }
+        })
       Button(this.running ? '停止' : '启动')
         .width('56%')
         .height(26)
@@ -1270,6 +1321,8 @@ class FileDataPlaceholder implements IDataSource {
   unregisterDataChangeListener(listener: DataChangeListener): void {
   }
 }
+
+
 
 
 
