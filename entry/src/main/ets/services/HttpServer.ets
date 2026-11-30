@@ -390,15 +390,12 @@ export class HttpServer {
       // /login carries credentials in the body and must work without a session;
       // /enc/req proves the access code by its first authenticated frame, so it
       // must not require a plaintext login first either.
-      if (c.path !== '/login' && c.path !== '/enc/req' && !this.isAuthed(c)) {
-        this.respondText(c, 401, 'login required');
+      // Only the encrypted frame endpoint survives; anything else is gone.
+      if (c.path !== '/enc/req') {
+        this.respondText(c, 410, 'gone');
         return;
       }
-      if (c.path === '/upload' || c.path === '/put') {
-        this.beginUpload(c);
-        return;
-      }
-      const limit: number = c.path === '/enc/req' ? MAX_ENC_FRAME : MAX_FORM;
+      const limit: number = MAX_ENC_FRAME;
       if (length > limit) {
         this.respondText(c, 413, 'payload too large');
         return;
@@ -638,7 +635,7 @@ export class HttpServer {
   private routeGet(c: Conn): void {
     // Whitelist, not a blocklist: nothing outside it is reachable, and every
     // rejection is a constant 410 so it cannot leak a name or a structure.
-    if (c.path === '/') {
+    if (c.path === '/' && c.query.size === 0) {
       this.respond(c, 302, 'Found', 'text/plain; charset=utf-8', '', '/enc');
       return;
     }
@@ -1191,6 +1188,7 @@ export class HttpServer {
     this.onLog(msg);
   }
 }
+
 
 
 
