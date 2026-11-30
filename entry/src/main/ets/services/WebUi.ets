@@ -279,3 +279,36 @@ export function browsePage(input: PageInput): string {
 
 
 
+
+/**
+ * The encrypted-mode page.
+ *
+ * Deliberately plain: the same look as the other pages, no security badges that
+ * could be mistaken for an HTTPS padlock, and a sentence that states exactly
+ * what this mode does and does not protect against.
+ */
+export function encPage(): string {
+  const body: string = `
+<header><b>手表文件</b><small>应用层加密</small></header>
+<div class="card" id="gate">
+  <p class="muted">输入手表「服务」页显示的一次性接入码。接入码只保存在本页面内存中，不写入 Cookie 或浏览器存储。</p>
+  <input type="password" id="code" inputmode="latin" autocomplete="off" placeholder="接入码" autofocus>
+  <div class="row" style="margin-top:10px"><button id="go">连接</button></div>
+  <p class="muted" style="font-size:12px;margin-top:12px">本模式使用 AES-256-GCM 加密文件与操作，可防止局域网被动监听；但页面本身经 HTTP 下发，<b>无法防止主动中间人篡改</b>，不等同于 HTTPS。</p>
+</div>
+<div id="encui" style="display:none">
+  <nav class="muted" style="padding:6px 14px">目录：<span id="path">/</span></nav>
+  <div class="row" style="padding:0 14px 8px">
+    <button class="ghost" id="pick">上传</button>
+    <button class="ghost" id="mkdir">新建文件夹</button>
+    <button class="ghost" id="cancel">取消传输</button>
+    <input type="file" id="file" multiple style="display:none">
+  </div>
+  <div id="entries" style="padding:0 14px"></div>
+  <div class="muted" id="status" style="padding:10px 14px"></div>
+  <p class="muted" style="font-size:12px;padding:0 14px 14px">加密模式与普通 HTTP、FTP 是三条独立通道：这里的所有操作（浏览、上传、下载、删除、重命名、新建）都经加密帧完成，不会回退到明文。</p>
+</div>
+<script src="/enc.js"></script>
+<script src="/enc-client.js"></script>`;
+  return shell('手表文件 · 应用层加密', body);
+}

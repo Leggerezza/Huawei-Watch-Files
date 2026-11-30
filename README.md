@@ -40,6 +40,28 @@ The root is `context.filesDir`. Files are removed together with the app. They ca
 
 Background: [app sandbox](https://developer.huawei.com/consumer/cn/doc/doccenter-capabilities/app-sandbox-directory), [getUserDownloadDir is PC/2in1 only](https://developer.huawei.com/consumer/cn/doc/doccenter-references/api/js-apis-file-environment).
 
+## Three access modes
+
+| Mode | Who it suits | Sniffing on the LAN |
+| --- | --- | --- |
+| Plain HTTP (`/`) | any browser, zero setup | readable |
+| Encrypted HTTP (`/enc`) | modern browser, one extra field | ciphertext only |
+| FTP | Windows Explorer, FileZilla | readable |
+
+`/enc` uses AES-256-GCM with a key derived from the one-time access code
+(PBKDF2-SHA256, 150k iterations, a fresh salt per session) and carries every
+file operation - browse, upload, download, delete, rename, mkdir - as encrypted
+frames. The crypto is the audited `@noble/ciphers` + `@noble/hashes` bundle
+shipped inside the app; nothing is fetched from a CDN and `crypto.subtle` is not
+used, because it does not exist on an http origin.
+
+**What it does and does not do:** it protects file names and contents from a
+passive listener on the LAN. It does **not** protect against an attacker who can
+modify the page itself while it is served over HTTP - that needs TLS, which this
+watch cannot serve (see `docs/encryption-options.md`). It is not HTTPS.
+
+The plaintext modes are unchanged: FTP and `/` keep working exactly as before,
+and the encrypted channel is a separate option, not a replacement.
 ## Credentials
 
 Generated on every start and shown on the watch face.
@@ -158,3 +180,4 @@ tools/Start-Hotspot.ps1                       revives the Windows mobile hotspot
 ## Windows note
 
 Windows 11 turns the mobile hotspot off when no device has been connected for a while. The watch then sleeps, cannot rejoin, and hdc stays offline until the hotspot is back. `tools/Start-Hotspot.ps1` starts it through the WinRT tethering API.
+

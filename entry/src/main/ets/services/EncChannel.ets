@@ -53,6 +53,12 @@ export interface EncStoreOps {
   getJson(path: string, offset: number, length: number): string;
 
   putJson(path: string, name: string, offset: number, dataB64: string, last: boolean): string;
+
+  deleteJson(path: string): string;
+
+  renameJson(path: string, name: string): string;
+
+  mkdirJson(path: string, name: string): string;
 }
 
 export class EncChannel {
@@ -175,6 +181,15 @@ export class EncChannel {
         result = this.ops === null ? '{"ok":false,"error":"no store"}' :
           this.ops.putJson(jsonString(text, 'p'), jsonString(text, 'name'), jsonNumber(text, 'off'),
             jsonString(text, 'data'), jsonBool(text, 'last'));
+      } else if (op === 'delete') {
+        result = this.ops === null ? '{"ok":false,"error":"no store"}' :
+          this.ops.deleteJson(jsonString(text, 'p'));
+      } else if (op === 'rename') {
+        result = this.ops === null ? '{"ok":false,"error":"no store"}' :
+          this.ops.renameJson(jsonString(text, 'p'), jsonString(text, 'name'));
+      } else if (op === 'mkdir') {
+        result = this.ops === null ? '{"ok":false,"error":"no store"}' :
+          this.ops.mkdirJson(jsonString(text, 'p'), jsonString(text, 'name'));
       }
     } catch (e) {
       result = '{"ok":false,"error":"bad payload"}';

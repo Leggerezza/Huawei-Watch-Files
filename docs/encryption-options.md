@@ -56,6 +56,41 @@ POST /enc/req {sid, seq, n, ct}   ct = AES-256-GCM(kReq, iv=n, plaintext=command
 === 6. chunked 1 MB ===       PASS  upload, download, SHA-256 match (whole run 15 s)
 ```
 
+## Browser client (implemented)
+
+`/enc` serves the encrypted UI; `/enc.js` is the bundled noble build and
+`/enc-client.js` is the client. Every operation goes through `/enc/req`:
+list, download (256 KB chunks), upload (64 KB chunks), delete, rename, mkdir.
+There is no code path that falls back to a plaintext endpoint.
+
+- the access code lives in a closure only - never in localStorage, sessionStorage,
+  a cookie, or the URL - and the page asks for it directly instead of reusing a
+  login form, so it is never posted in clear
+- frames are serialised through one promise chain, so `seq` is strictly
+  increasing even when the user clicks quickly; the reply `seq` is checked too
+- transfers are chunked and progressive, with a cancel button; a 300 KB upload
+  spends five 64 KB frames and the watch never holds the whole file
+- session expiry or a rejected frame resets the client to the code prompt and
+  says so - it never silently degrades
+
+### Browser test results (Chromium, emulator)
+
+| Step | Result |
+| --- | --- |
+| handshake + PBKDF2 in the browser (noble, no subtle) | PASS |
+| list root | PASS, 7 entries |
+| download `readme.txt` | PASS, 58 bytes |
+| upload `browser-upload.bin` 300 KB (5 frames) | PASS, appears in the list |
+| download it back | PASS, exactly 307200 bytes |
+| mkdir / rename / delete through the encrypted channel | PASS |
+| wrong access code | PASS - refuses, stays at the prompt, server 400, no fallback |
+| rapid repeated actions | PASS - no sequence errors |
+
+**Not verified yet:** 1/10/100 MB transfers in a browser, the 10-minute session
+expiry, Firefox and Edge, and memory profiling. The byte-exact SHA-256 equality
+was proven in the desktop-client suite, not in the browser (the browser test
+checked byte counts and per-chunk GCM tags).
+
 ## The honest limits
 
 1. **No protection against an active attacker.** The page and its JavaScript arrive over plain HTTP; anyone who can rewrite that traffic can replace the crypto with something that leaks the code and the files. Only TLS (or a trusted native client) closes this.
@@ -77,4 +112,5 @@ Bundled offline into `resources/rawfile/noble.js` and served from the app; no CD
 - watch side: **implemented and verified** (11/11 checks, 256 KB and 1 MB round trips)
 - browser side: **pending** - bundle served, page wiring to v2 not done
 - FTP/HTTP plaintext modes: unchanged and still the default
+
 

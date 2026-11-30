@@ -10,7 +10,7 @@ import { StoreOps } from './EncStoreOps';
 import { fromBase64, toBase64 } from './EncKeys';
 import { Classifier } from './Classifier';
 import { mimeOf } from './Metadata';
-import { browsePage, esc, loginPage, messagePage, PageInput, enc } from './WebUi';
+import { browsePage, enc, encPage, esc, loginPage, messagePage, PageInput } from './WebUi';
 
 /** Command inside the encrypted channel. */
 class EncRequest {
@@ -127,6 +127,7 @@ export class HttpServer {
   private code: string = '';
   private enc: EncChannel = new EncChannel();
   private encBundle: string = '';
+  private encClient: string = '';
   private helloTimes: number[] = [];
   private decoder: util.TextDecoder = util.TextDecoder.create('utf-8');
   private encoder: util.TextEncoder = new util.TextEncoder();
@@ -150,8 +151,9 @@ export class HttpServer {
     return this.server !== null;
   }
 
-  async start(root: string, localIp: string, encBundle: string): Promise<HttpStatus> {
+  async start(root: string, localIp: string, encBundle: string, encClient: string): Promise<HttpStatus> {
     this.encBundle = encBundle;
+    this.encClient = encClient;
     if (this.server !== null) {
       await this.stop();
     }
@@ -639,7 +641,15 @@ export class HttpServer {
       return;
     }
     if (c.path === '/enc.js') {
-      this.serveEncBundle(c);
+      this.respond(c, 200, 'OK', 'application/javascript; charset=utf-8', this.encBundle, '');
+      return;
+    }
+    if (c.path === '/enc-client.js') {
+      this.respond(c, 200, 'OK', 'application/javascript; charset=utf-8', this.encClient, '');
+      return;
+    }
+    if (c.path === '/enc') {
+      this.respondHtml(c, 200, encPage());
       return;
     }
     if (c.path === '/favicon.ico') {
@@ -968,10 +978,6 @@ export class HttpServer {
     this.respond(c, 200, 'OK', 'application/json; charset=utf-8', frame, '');
   }
 
-  /** The bundled AES-GCM/PBKDF2 implementation, served from rawfile. */
-  private serveEncBundle(c: Conn): void {
-    this.respond(c, 200, 'OK', 'application/javascript; charset=utf-8', this.encBundle, '');
-  }
 
   private respondText(c: Conn, status: number, text: string): void {
     this.respond(c, status, this.reason(status), 'text/plain; charset=utf-8', text, '');
@@ -1164,6 +1170,7 @@ export class HttpServer {
     this.onLog(msg);
   }
 }
+
 
 
 

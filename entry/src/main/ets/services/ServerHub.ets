@@ -65,7 +65,7 @@ export class ServerHub {
     return this.startupProbe;
   }
 
-  async start(root: string, ip: string, encBundle: string): Promise<void> {
+  async start(root: string, ip: string, encBundle: string, encClient: string): Promise<void> {
     this.root = root;
     this.ip = ip;
     this.store = new FsStore(root);
@@ -80,7 +80,7 @@ export class ServerHub {
       this.onLog(`FTP start failed: ${(e as Error).message}`);
     }
     try {
-      await this.http.start(root, ip, encBundle);
+      await this.http.start(root, ip, encBundle, encClient);
     } catch (e) {
       this.onLog(`HTTP start failed: ${(e as Error).message}`);
     }
@@ -134,4 +134,5 @@ export class ServerHub {
     this.onStatus(this.status());
   }
 }
+
 

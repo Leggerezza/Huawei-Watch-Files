@@ -1,0 +1,293 @@
+/*
+ * Encrypted web client (protocol v2).
+ *
+ * Uses the bundled @noble/ciphers + @noble/hashes build served at /enc.js -
+ * never crypto.subtle, which does not exist on an http origin.
+ *
+ * The access code lives only in this closure. It is not written to
+ * localStorage/sessionStorage, never put in the URL, and never sent over the
+ * wire: the handshake proves knowledge of it by authenticating the first frame.
+ */
+(function () {
+  'use strict';
+
+  var N = window.NobleCrypto;
+  var state = {
+    sid: null, kReq: null, kRes: null,
+    seq: 0, lastReply: 0,
+    chunk: 262144,
+    dir: '/',
+    busy: false,
+    queue: Promise.resolve(),
+    cancelled: false
+  };
+
+  function b64(bytes) {
+    var s = '', u = new Uint8Array(bytes);
+    for (var i = 0; i < u.length; i++) { s += String.fromCharCode(u[i]); }
+    return btoa(s);
+  }
+  function unb64(text) {
+    var bin = atob(text), u = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) { u[i] = bin.charCodeAt(i); }
+    return u;
+  }
+  function cat(parts) {
+    var len = 0, i;
+    for (i = 0; i < parts.length; i++) { len += parts[i].length; }
+    var out = new Uint8Array(len), off = 0;
+    for (i = 0; i < parts.length; i++) { out.set(parts[i], off); off += parts[i].length; }
+    return out;
+  }
+  function say(text, isError) {
+    var el = document.getElementById('status');
+    if (!el) { return; }
+    el.textContent = text || '';
+    el.className = isError ? 'err' : 'muted';
+  }
+  function reset() {
+    state.sid = null; state.kReq = null; state.kRes = null;
+    state.seq = 0; state.lastReply = 0;
+  }
+
+  /** One frame, serialised: a single promise chain keeps seq strictly increasing. */
+  function frame(command) {
+    var run = function () {
+      return new Promise(function (resolve, reject) {
+        var nonce = new Uint8Array(12);
+        crypto.getRandomValues(nonce);
+        var plain = new TextEncoder().encode(JSON.stringify(command));
+        var ct;
+        try {
+          ct = N.gcm(state.kReq, nonce).encrypt(plain);
+        } catch (e) { reject(e); return; }
+        state.seq += 1;
+        var body = JSON.stringify({ sid: state.sid, seq: state.seq, n: b64(nonce), ct: b64(ct) });
+        fetch('/enc/req', { method: 'POST', body: body, headers: { 'Content-Type': 'application/json' } })
+          .then(function (resp) {
+            if (!resp.ok) {
+              return resp.text().then(function (t) { throw new Error(resp.status + ' ' + t); });
+            }
+            return resp.json();
+          })
+          .then(function (env) {
+            if (typeof env.seq !== 'number' || env.seq <= state.lastReply) {
+              throw new Error('reply sequence out of order');
+            }
+            state.lastReply = env.seq;
+            var out = N.gcm(state.kRes, unb64(env.n)).decrypt(unb64(env.ct));
+            resolve(JSON.parse(new TextDecoder().decode(out)));
+          })
+          .catch(reject);
+      });
+    };
+    var next = state.queue.then(run, run);
+    state.queue = next.catch(function () {});
+    return next;
+  }
+
+  function fail(e) {
+    var msg = String(e && e.message ? e.message : e);
+    if (msg.indexOf('400') === 0 || msg.indexOf('401') === 0) {
+      reset();
+      say('会话已过期或被拒绝，请重新输入接入码', true);
+      document.getElementById('encui').style.display = 'none';
+      document.getElementById('gate').style.display = '';
+    } else {
+      say('失败：' + msg, true);
+    }
+    state.busy = false;
+  }
+
+  function hello(code) {
+    return fetch('/enc/hello').then(function (r) { return r.json(); }).then(function (h) {
+      var salt = unb64(h.salt);
+      var master = N.pbkdf2(N.sha256, code, salt, { c: h.iter, dkLen: 32 });
+      var enc = new TextEncoder();
+      state.kReq = N.hkdf(N.sha256, master, new Uint8Array(0), enc.encode('watch-files/req/v2'), 32);
+      state.kRes = N.hkdf(N.sha256, master, new Uint8Array(0), enc.encode('watch-files/res/v2'), 32);
+      state.sid = h.sid;
+      state.chunk = h.chunk || 262144;
+      state.seq = 0;
+      state.lastReply = 0;
+    });
+  }
+
+  function render(list) {
+    var box = document.getElementById('entries');
+    box.innerHTML = '';
+    var up = document.createElement('button');
+    up.textContent = '.. 上一级';
+    up.className = 'ghost';
+    up.onclick = function () {
+      var parts = state.dir.replace(/\/$/, '').split('/');
+      parts.pop();
+      state.dir = parts.join('/') || '/';
+      load();
+    };
+    if (state.dir !== '/') { box.appendChild(up); }
+    (list.entries || []).forEach(function (e) {
+      var row = document.createElement('div');
+      row.className = 'row entry';
+      var name = document.createElement('span');
+      name.textContent = e.name;
+      name.className = 'grow';
+      row.appendChild(name);
+      var meta = document.createElement('small');
+      meta.textContent = e.dir ? '目录' : (Math.round(e.size / 1024) + ' KB');
+      row.appendChild(meta);
+      if (e.dir) {
+        row.onclick = function () {
+          state.dir = (state.dir === '/' ? '' : state.dir) + '/' + e.name;
+          load();
+        };
+      } else {
+        row.onclick = function () { download(e.name); };
+      }
+      var del = document.createElement('button');
+      del.textContent = '删';
+      del.className = 'ghost';
+      del.onclick = function (ev) {
+        ev.stopPropagation();
+        if (!confirm('删除 ' + e.name + ' ?')) { return; }
+        frame({ op: 'delete', p: (state.dir === '/' ? '' : state.dir) + '/' + e.name })
+          .then(function (r) { say(r.ok ? '已删除' : r.error, !r.ok); load(); })
+          .catch(fail);
+      };
+      var ren = document.createElement('button');
+      ren.textContent = '改';
+      ren.className = 'ghost';
+      ren.onclick = function (ev) {
+        ev.stopPropagation();
+        var next = prompt('新名称', e.name);
+        if (!next) { return; }
+        frame({ op: 'rename', p: (state.dir === '/' ? '' : state.dir) + '/' + e.name, name: next })
+          .then(function (r) { say(r.ok ? '已重命名' : r.error, !r.ok); load(); })
+          .catch(fail);
+      };
+      row.appendChild(ren);
+      row.appendChild(del);
+      box.appendChild(row);
+    });
+    document.getElementById('path').textContent = state.dir;
+  }
+
+  function load() {
+    if (state.busy) { return; }
+    state.busy = true;
+    say('读取中…');
+    frame({ op: 'list', p: state.dir })
+      .then(function (r) {
+        state.busy = false;
+        if (!r.ok) { say(r.error, true); return; }
+        render(r);
+        say('');
+      })
+      .catch(fail);
+  }
+
+  /** Downloads in 256 KB chunks, decrypting each and assembling a Blob. */
+  function download(name) {
+    var path = (state.dir === '/' ? '' : state.dir) + '/' + name;
+    var parts = [], off = 0, total = 0;
+    state.cancelled = false;
+    say('下载 ' + name + ' …');
+    function step() {
+      if (state.cancelled) { say('已取消', true); return; }
+      return frame({ op: 'get', p: path, off: off, len: state.chunk }).then(function (r) {
+        if (!r.ok) { throw new Error(r.error || '读取失败'); }
+        total = r.total;
+        var piece = unb64(r.data);
+        if (piece.length) { parts.push(piece); off += piece.length; }
+        say('下载 ' + name + ' ' + Math.round(off * 100 / Math.max(1, total)) + '%');
+        if (!r.eof) { return step(); }
+        var blob = new Blob(parts, { type: 'application/octet-stream' });
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = name;
+        a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+        say('已下载 ' + name + '（' + off + ' 字节）');
+      });
+    }
+    step().catch(function (e) { say('下载失败：' + e.message, true); });
+  }
+
+  /** Uploads in 64 KB chunks so a large file never sits in watch memory. */
+  function upload(file) {
+    var chunk = 65536, off = 0, name = file.name;
+    state.cancelled = false;
+    say('上传 ' + name + ' …');
+    function step() {
+      if (state.cancelled) { say('已取消', true); return; }
+      var slice = file.slice(off, Math.min(off + chunk, file.size));
+      return slice.arrayBuffer().then(function (buf) {
+        var last = off + buf.byteLength >= file.size;
+        return frame({
+          op: 'put', p: state.dir, name: name, off: off,
+          data: b64(new Uint8Array(buf)), last: last
+        }).then(function (r) {
+          if (!r.ok) { throw new Error(r.error || '写入失败'); }
+          off += buf.byteLength;
+          say('上传 ' + name + ' ' + Math.round(off * 100 / Math.max(1, file.size)) + '%');
+          if (!last) { return step(); }
+          say('已上传 ' + name + '（' + off + ' 字节）');
+          load();
+        });
+      });
+    }
+    return step().catch(function (e) { say('上传失败：' + e.message, true); });
+  }
+
+  function start(code) {
+    reset();
+    say('正在建立加密会话…');
+    hello(code).then(function () {
+      return frame({ op: 'ping' });
+    }).then(function (r) {
+      if (!r.ok) { throw new Error('认证失败'); }
+      document.getElementById('gate').style.display = 'none';
+      document.getElementById('encui').style.display = '';
+      say('加密会话已建立');
+      load();
+    }).catch(function () {
+      reset();
+      say('接入码错误或握手失败', true);
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    document.getElementById('go').onclick = function () {
+      var code = document.getElementById('code').value.trim();
+      if (code.length < 6) { say('请输入完整的接入码', true); return; }
+      document.getElementById('code').value = '';
+      start(code);
+    };
+    document.getElementById('pick').onclick = function () {
+      document.getElementById('file').click();
+    };
+    document.getElementById('file').onchange = function (ev) {
+      var files = ev.target.files;
+      if (!files || !files.length) { return; }
+      var chain = Promise.resolve();
+      for (var i = 0; i < files.length; i++) {
+        (function (f) {
+          chain = chain.then(function () { return upload(f); });
+        })(files[i]);
+      }
+      chain.then(function () { ev.target.value = ''; });
+    };
+    document.getElementById('mkdir').onclick = function () {
+      var name = prompt('新文件夹名称');
+      if (!name) { return; }
+      frame({ op: 'mkdir', p: state.dir, name: name })
+        .then(function (r) { say(r.ok ? '已创建' : r.error, !r.ok); load(); })
+        .catch(fail);
+    };
+    document.getElementById('cancel').onclick = function () {
+      state.cancelled = true;
+      say('已取消当前传输', true);
+    };
+  });
+})();
+

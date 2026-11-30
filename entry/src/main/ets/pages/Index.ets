@@ -225,7 +225,7 @@ struct Index {
     this.started = true;
     const ctx: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
     this.ip = await getLocalIpv4();
-    await hub.start(ctx.filesDir, this.ip, this.loadEncBundle(ctx));
+    await hub.start(ctx.filesDir, this.ip, this.loadAsset(ctx, 'noble.js'), this.loadAsset(ctx, 'enc-client.js'));
     probeBackgroundModes(ctx);
     await this.acquireKeepAlive();
   }
@@ -248,9 +248,9 @@ struct Index {
   }
 
   /** The AES-GCM bundle is a rawfile; the server serves it at /enc.js. */
-  private loadEncBundle(ctx: common.UIAbilityContext): string {
+  private loadAsset(ctx: common.UIAbilityContext, name: string): string {
     try {
-      const data: Uint8Array = ctx.resourceManager.getRawFileContentSync('noble.js');
+      const data: Uint8Array = ctx.resourceManager.getRawFileContentSync(name);
       return util.TextDecoder.create('utf-8').decodeToString(data);
     } catch (e) {
       return '';
@@ -268,7 +268,7 @@ struct Index {
         await hub.stop();
       } else {
         const ctx: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
-        await hub.start(ctx.filesDir, this.ip, this.loadEncBundle(ctx));
+        await hub.start(ctx.filesDir, this.ip, this.loadAsset(ctx, 'noble.js'), this.loadAsset(ctx, 'enc-client.js'));
       }
     } catch (e) {
       this.pushLog(`失败: ${(e as Error).message}`);
@@ -1270,6 +1270,7 @@ class FileDataPlaceholder implements IDataSource {
   unregisterDataChangeListener(listener: DataChangeListener): void {
   }
 }
+
 
 
 

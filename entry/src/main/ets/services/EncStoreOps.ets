@@ -112,6 +112,73 @@ export class StoreOps implements EncStoreOps {
     return `{"ok":true,"off":${written},"done":${done},"path":${quote(`${dir === '/' ? '' : dir}/${safe}`)}}`;
   }
 
+  deleteJson(path: string): string {
+    const normalized: string = this.store.normalize(path);
+    const real: string = this.store.real(normalized);
+    if (normalized === '/') {
+      return '{"ok":false,"error":"不能删除根目录"}';
+    }
+    if (!this.store.exists(real)) {
+      return '{"ok":false,"error":"不存在"}';
+    }
+    // remove() never recurses, so a non-empty directory is refused here too.
+    const ok: boolean = this.store.remove(real);
+    return ok ? '{"ok":true}' : '{"ok":false,"error":"目录非空，无法删除"}';
+  }
+
+  renameJson(path: string, name: string): string {
+    const safe: string = this.cleanName(name);
+    if (safe.length === 0) {
+      return '{"ok":false,"error":"名称无效"}';
+    }
+    const normalized: string = this.store.normalize(path);
+    const real: string = this.store.real(normalized);
+    if (!this.store.exists(real)) {
+      return '{"ok":false,"error":"不存在"}';
+    }
+    const slash: number = normalized.lastIndexOf('/');
+    const dir: string = slash <= 0 ? '/' : normalized.substring(0, slash);
+    const target: string = this.store.real(dir === '/' ? `/${safe}` : `${dir}/${safe}`);
+    if (this.store.exists(target)) {
+      return '{"ok":false,"error":"同名已存在"}';
+    }
+    const ok: boolean = this.store.rename(real, target);
+    return ok ? '{"ok":true}' : '{"ok":false,"error":"重命名失败"}';
+  }
+
+  mkdirJson(path: string, name: string): string {
+    const safe: string = this.cleanName(name);
+    if (safe.length === 0) {
+      return '{"ok":false,"error":"名称无效"}';
+    }
+    const dir: string = this.store.normalize(path);
+    if (!this.store.exists(this.store.real(dir)) || !this.store.isDir(this.store.real(dir))) {
+      return '{"ok":false,"error":"目录不存在"}';
+    }
+    const target: string = this.store.real(dir === '/' ? `/${safe}` : `${dir}/${safe}`);
+    if (this.store.exists(target)) {
+      return '{"ok":false,"error":"同名已存在"}';
+    }
+    const ok: boolean = this.store.mkdir(target);
+    return ok ? '{"ok":true}' : '{"ok":false,"error":"创建失败"}';
+  }
+
+  /** Rejects separators and control characters; no traversal can survive. */
+  private cleanName(name: string): string {
+    const trimmed: string = name.trim();
+    if (trimmed.length === 0 || trimmed === '.' || trimmed === '..') {
+      return '';
+    }
+    for (let i = 0; i < trimmed.length; i++) {
+      const ch: string = trimmed.charAt(i);
+      if (ch === '\\' || ch === '/' || ch === ':' || ch === '*' || ch === '?' ||
+        ch === '"' || ch === '<' || ch === '>' || ch === '|') {
+        return '';
+      }
+    }
+    return trimmed;
+  }
+
   private readRange(real: string, offset: number, length: number): number[] {
     const out: number[] = [];
     let file: fs.File | null = null;
