@@ -260,8 +260,10 @@ export class FsStore {
     const dot: number = name.lastIndexOf('.');
     const base: string = dot > 0 ? name.substring(0, dot) : name;
     const ext: string = dot > 0 ? name.substring(dot) : '';
-    for (let i = 1; i < 500; i++) {
-      const candidate: string = `${dirReal}/${base} (${i})${ext}`;
+    // AAA.ext collides into AAA(2).ext, then (3), ... - the format the user
+    // asked for, shared by uploads, copies and the encrypted channel.
+    for (let i = 2; i < 500; i++) {
+      const candidate: string = `${dirReal}/${base}(${i})${ext}`;
       if (!this.exists(candidate)) {
         return candidate;
       }

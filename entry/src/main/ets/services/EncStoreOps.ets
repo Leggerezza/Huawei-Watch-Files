@@ -98,18 +98,17 @@ export class StoreOps implements EncStoreOps {
     if (!last) {
       return `{"ok":true,"off":${written},"done":false}`;
     }
-    const finalReal: string = `${dirReal}/${safe}`;
+    // A name collision becomes (2), (3) ... instead of an overwrite.
+    const finalName: string = this.uniqueName(dirReal, safe);
+    const finalReal: string = `${dirReal}/${finalName}`;
     let done: boolean = false;
     try {
-      if (this.store.exists(finalReal)) {
-        fs.unlinkSync(finalReal);
-      }
       fs.renameSync(partReal, finalReal);
       done = true;
     } catch (e) {
       return '{"ok":false,"error":"重命名失败"}';
     }
-    return `{"ok":true,"off":${written},"done":${done},"path":${quote(`${dir === '/' ? '' : dir}/${safe}`)}}`;
+    return `{"ok":true,"off":${written},"done":${done},"name":${quote(finalName)},"path":${quote(`${dir === '/' ? '' : dir}/${finalName}`)}}`;
   }
 
   deleteJson(path: string): string {
@@ -138,10 +137,8 @@ export class StoreOps implements EncStoreOps {
     }
     const slash: number = normalized.lastIndexOf('/');
     const dir: string = slash <= 0 ? '/' : normalized.substring(0, slash);
-    const target: string = this.store.real(dir === '/' ? `/${safe}` : `${dir}/${safe}`);
-    if (this.store.exists(target)) {
-      return '{"ok":false,"error":"同名已存在"}';
-    }
+    const finalName: string = this.uniqueName(this.store.real(dir), safe);
+    const target: string = this.store.real(dir === '/' ? `/${finalName}` : `${dir}/${finalName}`);
     const ok: boolean = this.store.rename(real, target);
     return ok ? '{"ok":true}' : '{"ok":false,"error":"重命名失败"}';
   }
@@ -155,14 +152,17 @@ export class StoreOps implements EncStoreOps {
     if (!this.store.exists(this.store.real(dir)) || !this.store.isDir(this.store.real(dir))) {
       return '{"ok":false,"error":"目录不存在"}';
     }
-    const target: string = this.store.real(dir === '/' ? `/${safe}` : `${dir}/${safe}`);
-    if (this.store.exists(target)) {
-      return '{"ok":false,"error":"同名已存在"}';
-    }
+    const finalName: string = this.uniqueName(this.store.real(dir), safe);
+    const target: string = this.store.real(dir === '/' ? `/${finalName}` : `${dir}/${finalName}`);
     const ok: boolean = this.store.mkdir(target);
     return ok ? '{"ok":true}' : '{"ok":false,"error":"创建失败"}';
   }
 
+  /** Delegates to the store so every upload path shares one collision format. */
+  private uniqueName(dirReal: string, name: string): string {
+    const full: string = this.store.uniquePath(dirReal, name);
+    return full.substring(full.lastIndexOf('/') + 1);
+  }
   /** Rejects separators and control characters; no traversal can survive. */
   private cleanName(name: string): string {
     const trimmed: string = name.trim();
@@ -206,3 +206,6 @@ export class StoreOps implements EncStoreOps {
 function quote(text: string): string {
   return `"${text.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 }
+
+
+

@@ -142,6 +142,10 @@ while ($off -lt $bytes.Length) {
   if ($r.status -ne 200) { $err = "status=$($r.status) at off=$off"; break }
   $reply = Unseal $keys3 $r.body
   if ($reply -notmatch '"ok":true') { $err = "reply=$reply"; break }
+  # A collision is resolved to (2), (3) ... server-side; the reply carries the
+  # final name, which is what the download below must ask for.
+  $parsed = $reply | ConvertFrom-Json
+  if ($parsed.name) { $name = $parsed.name }
   $off += $len
 }
 Check 'chunked upload completed' ($err -eq '') $err
@@ -172,6 +176,7 @@ Remove-Item $jar -Force -ErrorAction SilentlyContinue
 "================================================"
 "  passed: $pass   failed: $fail"
 if ($fail -gt 0) { exit 1 }
+
 
 
 
