@@ -2,7 +2,11 @@ param(
   [Parameter(Mandatory = $true)][string]$WatchIp,
   [Parameter(Mandatory = $true)][int]$Port,
   [Parameter(Mandatory = $true)][string]$Code,
-  [int]$BigBytes = 1048576
+  [int]$BigBytes = 1048576,
+  # Optional: upload a real file instead of random bytes, into a chosen folder.
+  [string]$SourceFile = '',
+  [string]$Dir = '/',
+  [string]$Name = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -125,9 +129,14 @@ Check 'wrong code refused' ($bad.status -eq 400) "status=$($bad.status)"
 "=== 6. chunked transfer of $BigBytes bytes ==="
 $h3 = Hello
 $keys3 = Derive $Code ([Convert]::FromBase64String($h3.salt))
-$name = 'enc-big.bin'
-$bytes = New-Object byte[] $BigBytes
-[System.Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
+$name = if ($Name) { $Name } elseif ($SourceFile) { [IO.Path]::GetFileName($SourceFile) } else { 'enc-big.bin' }
+  if ($SourceFile) {
+    $bytes = [IO.File]::ReadAllBytes($SourceFile)
+    $BigBytes = $bytes.Length
+  } else {
+    $bytes = New-Object byte[] $BigBytes
+    [System.Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
+  }
 $chunk = 65536
 $seq = 10
 $off = 0
@@ -136,7 +145,7 @@ while ($off -lt $bytes.Length) {
   $len = [Math]::Min($chunk, $bytes.Length - $off)
   $slice = $bytes[$off..($off + $len - 1)]
   $last = ($off + $len -ge $bytes.Length)
-  $cmd = @{ op = 'put'; p = '/'; name = $name; off = $off; data = [Convert]::ToBase64String($slice); last = $last } | ConvertTo-Json -Compress
+  $cmd = @{ op = 'put'; p = $Dir; name = $name; off = $off; data = [Convert]::ToBase64String($slice); last = $last } | ConvertTo-Json -Compress
   $r = Frame $keys3 $h3.sid $seq $cmd
   $seq++
   if ($r.status -ne 200) { $err = "status=$($r.status) at off=$off"; break }
@@ -155,7 +164,7 @@ $off = 0
 $eof = $false
 $err = ''
 while (-not $eof) {
-  $cmd = @{ op = 'get'; p = "/$name"; off = $off; len = 262144 } | ConvertTo-Json -Compress
+  $cmd = @{ op = 'get'; p = (($Dir -eq '/') ? '/' : "$Dir/") + $name; off = $off; len = 262144 } | ConvertTo-Json -Compress
   $r = Frame $keys3 $h3.sid $seq $cmd
   $seq++
   if ($r.status -ne 200) { $err = "status=$($r.status) at off=$off"; break }
@@ -176,6 +185,7 @@ Remove-Item $jar -Force -ErrorAction SilentlyContinue
 "================================================"
 "  passed: $pass   failed: $fail"
 if ($fail -gt 0) { exit 1 }
+
 
 
 
