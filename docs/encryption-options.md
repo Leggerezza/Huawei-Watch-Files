@@ -91,6 +91,43 @@ expiry, Firefox and Edge, and memory profiling. The byte-exact SHA-256 equality
 was proven in the desktop-client suite, not in the browser (the browser test
 checked byte counts and per-chunk GCM tags).
 
+## The TLS dead end, measured (third round)
+
+A minimal probe with no business logic was run on the watch: a bare
+`TLSSocketServer`, TLS 1.2 pinned, certificate material only. Six configurations
+were tried - RSA-2048 and ECDSA P-256, certificate as PEM and as bare base64,
+key as PEM and bare - each with SAN, keyUsage and EKU serverAuth.
+
+Every one fails the same way, and the failure happens **at `listen()`, before any
+client connects**:
+
+```
+port=8451 listening TLSv12
+port=8451 ERROR {errorNumber=-1, errorString="cert not data Length"}
+port=8451 getCertificate threw {code=-1, message="No error information"}
+```
+
+A client that then tries to connect gets:
+
+```
+port=8443 ERROR {errorNumber=2303501, errorString="error:00000191:lib(0)::reason(401)"}
+```
+
+and `2303501` is documented in `@ohos.net.socket.d.ts` as **`SSL is null`**.
+
+So the server accepts `listen()`, reports a port, and never builds a server SSL
+context. That is not a cipher negotiation problem, not a protocol-version
+problem, and not a certificate-content problem - the certificate is rejected
+before the listener is usable, with the same opaque string for a valid RSA cert
+and a valid ECDSA cert alike.
+
+Conclusion: **`TLSSocketServer` is not usable on this device image with this
+SDK**, which rules out both HTTPS and FTPS. An application-layer tunnel cannot
+substitute: a browser will not trust it, and FTPS clients require real TLS.
+
+The only paths left for genuine transport security are outside the watch -
+terminating TLS on a relay that the watch connects to - or a userspace TLS
+implementation compiled into the app, which is not reasonable for this project.
 ## The honest limits
 
 1. **No protection against an active attacker.** The page and its JavaScript arrive over plain HTTP; anyone who can rewrite that traffic can replace the crypto with something that leaks the code and the files. Only TLS (or a trusted native client) closes this.
@@ -112,5 +149,6 @@ Bundled offline into `resources/rawfile/noble.js` and served from the app; no CD
 - watch side: **implemented and verified** (11/11 checks, 256 KB and 1 MB round trips)
 - browser side: **pending** - bundle served, page wiring to v2 not done
 - FTP/HTTP plaintext modes: unchanged and still the default
+
 
 
