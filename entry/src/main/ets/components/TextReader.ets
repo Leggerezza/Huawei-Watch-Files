@@ -185,9 +185,34 @@ export struct TextReader {
       this.fontSize = Math.min(20, Math.max(9, st.fontSize));
       offset = Math.max(0, Math.min(this.content.length, st.offset));
     }
+    // Rebuild the page starts up to the saved offset instead of pretending the
+    // saved page is page one: with starts = [0] the reader could never turn
+    // back after reopening, because pageIndex was already 0.
     this.starts = [0];
-    this.pageIndex = 0;
-    this.renderFrom(offset);
+    let start: number = 0;
+    let guard: number = 0;
+    while (start < offset && guard < 20000) {
+      const next: number = this.layoutPage(start).next;
+      if (next <= start) {
+        break;
+      }
+      start = next;
+      if (start <= offset) {
+        this.starts.push(start);
+      }
+      guard += 1;
+    }
+    // `start` is the first page at or past the saved offset. If it overshot,
+    // step back to the page that contains the offset - including when that is
+    // the very first page, which is why this does not require starts.length > 1.
+    if (start > offset) {
+      if (this.starts.length > 1) {
+        this.starts.pop();
+      }
+      start = this.starts[this.starts.length - 1];
+    }
+    this.pageIndex = this.starts.length - 1;
+    this.renderFrom(start);
   }
 
   /** How many "column units" a character occupies: CJK 1, Latin ~0.68. */
@@ -256,7 +281,15 @@ export struct TextReader {
     this.pageStart = start;
     this.pageTextState = slice.text;
     this.nextStart = slice.next;
-    this.progress = this.content.length === 0 ? 0 : Math.min(100, Math.floor((start * 100) / this.content.length));
+    // Progress is the end of this page, not its start: measuring from the start
+    // meant the final page reported 99% and 100% could never appear.
+    if (this.content.length === 0) {
+      this.progress = 0;
+    } else if (slice.next >= this.content.length) {
+      this.progress = 100;
+    } else {
+      this.progress = Math.max(1, Math.min(99, Math.floor((slice.next * 100) / this.content.length)));
+    }
     this.scheduleSave();
   }
 
