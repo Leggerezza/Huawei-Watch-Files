@@ -261,9 +261,10 @@ struct Index {
   /** FTP is plaintext; enabling it is an explicit, warned choice. */
   private confirmFtp(): void {
     AlertDialog.show({
-      title: '开启 FTP（明文）',
-      message: 'FTP 不加密：同一网络内的任何人都可能看到账号与文件内容。' +
-        '请仅在可信局域网使用，用完立即停止。开启加密网页访问会自动停止 FTP。',
+      title: '开启 FTP?',
+      // Kept to short lines: the round panel clips the corners of a wide
+      // AlertDialog, and the longer wording lost its right half on the watch.
+      message: '不加密，同网络可被看到。\n仅限可信局域网，用完即停。',
       primaryButton: {
         value: '取消',
         action: () => {
@@ -1321,6 +1322,7 @@ class FileDataPlaceholder implements IDataSource {
   unregisterDataChangeListener(listener: DataChangeListener): void {
   }
 }
+
 
 
 
