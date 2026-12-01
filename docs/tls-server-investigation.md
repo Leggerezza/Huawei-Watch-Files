@@ -74,6 +74,26 @@ port=8443 ERROR {errorNumber=2303501, errorString="error:00000191:lib(0)::reason
 
 `2303501` is documented in `@ohos.net.socket.d.ts` as **`SSL is null`**.
 
+### The documented cipher options were tried too
+
+The one variant left unfinished above has now been run: three more listeners with
+the fields the SDK example sets - `signatureAlgorithms: 'rsa_pss_rsae_sha256:ECDSA+SHA256'`
+with `cipherSuite: 'AES256-SHA256'`, then `'rsa_pkcs1_sha256'` with
+`'AES128-GCM-SHA256'`, then neither.
+
+```
+port=8463 listening sig= suite=
+port=8463 getCert -1|No error information
+port=8463 ERR {"errorNumber":-1,"errorString":"cert not data Length"}
+port=8461 listening sig=rsa_pss_rsae_sha256:ECDSA+SHA256 suite=AES256-SHA256
+port=8461 getCert -1|No error information
+port=8461 ERR {"errorNumber":-1,"errorString":"cert not data Length"}
+```
+
+Identical failure. Nine configurations now cover RSA/ECDSA, PEM/bare base64,
+key both ways, and the documented cipher/signature strings; all nine stop at the
+same place with the same string. That is as far as this can be taken without a
+firmware change.
 ## What the errors mean
 
 - `cert not data Length` is emitted while the listener is being set up: the native
@@ -130,3 +150,4 @@ first by anyone picking this up.
   over HTTP, so an active attacker can rewrite it.
 
 A genuine fix would have to terminate TLS somewhere other than the watch.
+
