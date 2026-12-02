@@ -4,6 +4,7 @@ import { common } from '@kit.AbilityKit';
 import { acquireScreen, releaseScreen } from '../services/ScreenKeeper';
 import { ReadingState, loadReading, saveReading } from '../services/ReadingProgress';
 import { vibrator } from '@kit.SensorServiceKit';
+import { EpubBook, loadEpub } from '../services/Epub';
 import { TextCache } from '../services/MediaCache';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 
@@ -43,6 +44,8 @@ export struct TextReader {
   @State pageTextState: string = '';
   @State progress: number = 0;
   @State menuOpen: boolean = false;
+  /** EPUB chapter offsets, as strings, for the TOC stage. */
+  private chapterTitles: string[] = [];
   @State lineGap: number = 1.55;
   @State sidePad: number = 0;
   @State showProgress: boolean = true;
@@ -184,6 +187,19 @@ export struct TextReader {
       TextCache.instance().put(key, this.content);
     }
     const ctx: common.UIAbilityContext | null = this.ctx;
+    // EPUB: unpack and flatten to text, then paginate exactly like a TXT file.
+    if (this.realPath.toLowerCase().endsWith('.epub') && this.content.length === 0 && ctx !== null) {
+      const book: EpubBook = await loadEpub(this.realPath, ctx.cacheDir);
+      if (!book.ok) {
+        this.error = book.error;
+        return;
+      }
+      this.content = book.text;
+      this.chapterTitles = [];
+      for (let i = 0; i < book.chapters.length; i++) {
+        this.chapterTitles.push(`${book.chapters[i].start}`);
+      }
+    }
     let offset: number = 0;
     if (ctx !== null) {
       const st: ReadingState = await loadReading(ctx, key);
@@ -573,6 +589,7 @@ export struct TextReader {
     })
   }
 }
+
 
 
 

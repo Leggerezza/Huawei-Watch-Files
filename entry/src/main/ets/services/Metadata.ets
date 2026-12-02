@@ -58,7 +58,7 @@ function initMime(): void {
     ['mp3', 'audio/mpeg'], ['flac', 'audio/flac'], ['wav', 'audio/wav'], ['m4a', 'audio/mp4'],
     ['aac', 'audio/aac'], ['ogg', 'audio/ogg'], ['opus', 'audio/opus'], ['amr', 'audio/amr'],
     ['alac', 'audio/alac'], ['wma', 'audio/x-ms-wma'], ['ape', 'audio/ape'],
-    ['txt', 'text/plain; charset=utf-8'], ['md', 'text/plain; charset=utf-8'], ['csv', 'text/csv; charset=utf-8'],
+    ['txt', 'text/plain; charset=utf-8'], ['epub', 'application/epub+zip'], ['md', 'text/plain; charset=utf-8'], ['csv', 'text/csv; charset=utf-8'],
     ['json', 'application/json'], ['html', 'text/html; charset=utf-8'], ['htm', 'text/html; charset=utf-8'],
     ['xml', 'application/xml'], ['pdf', 'application/pdf'], ['epub', 'application/epub+zip'],
     ['zip', 'application/zip'], ['rar', 'application/vnd.rar'], ['7z', 'application/x-7z-compressed'],
@@ -104,6 +104,9 @@ export function kindFromMime(mime: string): MediaKind {
   }
   if (mime.startsWith('video/')) {
     return MediaKind.VIDEO;
+  }
+  if (mime === 'application/epub+zip') {
+    return MediaKind.DOCUMENT;
   }
   if (mime.startsWith('text/') || mime === 'application/json' || mime === 'application/xml') {
     return MediaKind.TEXT;
@@ -354,5 +357,6 @@ function describe(info: MediaInfo): string {
   }
   return '';
 }
+
 
 
