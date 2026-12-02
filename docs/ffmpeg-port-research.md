@@ -65,6 +65,55 @@ lycium recipe insists on a Linux host.
    an acceptable alternative for the probe and saves the cross-compile step -
    worth a ten-minute check of its HAR before committing to a build.
 
+## The @ohos/ffmpeg-kit HAR, opened
+
+Downloaded (`ffmpeg-kit-1.0.1.har`, 19 MB gzip, 46 MB of tar) and extracted:
+
+```
+package/libs/arm64-v8a/libffmpegkit_napi.so   2.80 MB
+package/libs/arm64-v8a/libc++_shared.so       1.20 MB
+package/libs/arm64-v8a/libomp.so              0.70 MB
+package/libs/arm64-v8a/libomptarget.so        0.10 MB
+```
+
+The NAPI surface (`src/main/cpp/types/libffmpegkit/Index.d.ts`) is **command
+level only**:
+
+```ts
+FFmpegSessionCreateWithOneArguments(arguments) => Object
+FFmpegSessionExecute(sessionId, cb) / FFmpegSessionExecuteAsync(sessionId)
+FFprobeSessionCreateWithOneArguments / GetMediaInformation
+RegisterStatisticCallback / EnableLogCallback / CancelSession
+```
+
+There is no `avcodec` handle, no packet/frame API, so per-frame timing cannot be
+measured through this package. What it *does* give is a decode benchmark: an
+`ffmpeg -benchmark -i <file> -f null -` session plus `RegisterStatisticCallback`
+reports `speed=` and frames per second, which is enough for a first viability
+answer without writing native code.
+
+License: LGPL-3.0 (declared in the package metadata and the bundled LICENSE),
+which is compatible with this app as long as it stays a separate dynamically
+loaded `.so` and the notice is shipped.
+
+## Blocker: signing a separate probe app
+
+Automatic signing in this workspace is bound to the bundle name
+`io.github.leggerezza.files` (`default_Files_*.p7b` under `~/.ohos/config`). A
+second application with its own bundle name needs its own profile, and that is
+minted by DevEco when the project is opened and signed in - it cannot be produced
+from the command line.
+
+Options, in order of preference:
+
+1. Open `HWWatchFiles-FFmpeg-probe` once in DevEco and let it generate automatic
+   signing (one click), then everything else can be done from the CLI.
+2. Temporarily build the probe with the *existing* bundle name, install it over
+   the main app, run the measurements, then reinstall the normal build. Works,
+   but it replaces the user's app on the watch for the duration.
+3. Skip the probe app: build the minimal LGPL FFmpeg and measure through the
+   main app's own NAPI module - which contradicts "do not touch the main
+   project", so it is not recommended.
 ## Next steps (only after this is agreed)
 
 - F0: probe app skeleton (separate project), native `libavcodec` load test,
@@ -75,3 +124,4 @@ lycium recipe insists on a Linux host.
 
 Nothing here is integrated into the main project, and the main project is not
 touched by the probe.
+
