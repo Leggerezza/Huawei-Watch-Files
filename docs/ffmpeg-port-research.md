@@ -132,6 +132,36 @@ missing**, so `dlopen` cannot resolve them and the module object stays empty.
 
 This is a packaging defect in `@ohos/ffmpeg-kit@1.0.1`, not a configuration
 mistake on our side: the package simply cannot be used as published.
+## First numbers from the watch (measurement only, GPL package)
+
+`@sj/ffmpeg@2.0.2` was installed **only** in the probe app to answer one
+question: can this device decode HEVC, VP9 and AV1 in software fast enough to
+matter? Nothing from it goes near the main app, and it will be removed from the
+probe once the question is answered.
+
+Build inside the package: `ffmpeg version 8.0.1`, configured with
+`--enable-gpl --enable-version3 --enable-libx264 --enable-libx265 --enable-libaom`.
+
+Clips: 640x360, 30 fps, 3 s (HEVC, VP9) and 2 s (AV1), decoded with
+`ffmpeg -benchmark -i <file> -f null -` - decode only, no scaling, no rendering.
+
+| Clip | Frames | Real time | `speed=` | Decode fps | `maxrss` |
+| --- | --- | --- | --- | --- | --- |
+| HEVC 640x360 30fps | 90 | 0.529 s | **6.25x** | ~170 | 137.9 MB |
+| VP9 640x360 30fps | 90 | 0.306 s | **10.9x** | ~294 | 137.5 MB |
+| AV1 640x360 30fps | 60 | 0.850 s | **2.38x** | ~70 | 167.3 MB |
+
+At 30 fps, real-time playback needs 30 decoded frames per second. All three
+clear that bar by a wide margin at 640x360, even AV1.
+
+**The risk is memory, not speed**: peak RSS is 137-167 MB for a single 640x360
+decode, on a watch. Any integration has to be judged against the app's real
+memory budget, and a 640x360 clip is the easy case - 1280x720 would scale the
+working set further.
+
+Caveats, stated plainly: this measured decoding only. Real playback adds colour
+conversion, scaling and frame presentation, and the watch would also be running
+the UI. These numbers say the decoders are viable; they do not say a player is.
 ## Blocker: signing a separate probe app
 
 Automatic signing in this workspace is bound to the bundle name
@@ -160,5 +190,6 @@ Options, in order of preference:
 
 Nothing here is integrated into the main project, and the main project is not
 touched by the probe.
+
 
 
