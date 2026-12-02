@@ -51,3 +51,44 @@ should be `chapter index + offset within chapter` rather than one global
 percentage. The existing TXT reader already provides the pagination, crown
 handling, font resizing and progress persistence that this reference re-implements
 less carefully.
+
+## The second reference set (`other-reader/*.png`)
+
+Twelve screenshots of another watch reader, showing a different, more polished
+approach than the app driven above:
+
+- **Home**: book title in orange, then bibliographic line (title, edition,
+  author) and a `内容简介` section, with the progress percentage pinned at the
+  bottom.
+- **Settings**: a curved carousel of rows that follows the crown - each row is a
+  pill with `‹ value ›` and a caption underneath (`上方显示时间：显示`,
+  `下方显示进度：关闭`, `佩戴阅读优化：左手/右手`, `阅读页侧边距：中等`). The
+  rows scale and fade with distance from the centre, so the wheel reads as
+  physical.
+- **Menu opens on a tap in the middle of the reading screen**, and a crown notch
+  gives a haptic tick.
+
+What to take from it:
+
+1. **Centre tap to open the menu** is the right gesture here: swipes are page
+   turns, the crown is scrolling, so tap is the only free input left.
+2. **A haptic tick per crown notch** turns an invisible wheel into something you
+   can feel. `@ohos.vibrator` with `ohos.permission.VIBRATE` (a normal
+   permission) is enough for a short tick.
+3. **One settings row per concept, value inline, caption below** fits the circle
+   far better than a switch list.
+4. The curved carousel is a nice touch but is a lot of layout work; a plain
+   vertical list with the same row design gets most of the benefit.
+
+## Keeping the watch awake
+
+The request was a background task that re-applies a 20-minute screen-off timeout
+every 15 minutes. **The app cannot do that**: `settings.setValue` on
+`SCREEN_OFF_TIMEOUT` requires `ohos.permission.MANAGE_SETTINGS`, which is
+system-only, and `window.setWindowKeepScreenOn` holds only while our own window
+is visible. A continuous task cannot change the system timeout either.
+
+What works is the host side: `tools/Keep-Awake.ps1` re-applies
+`power-shell timeout -o 1200000` over hdc every 10 minutes and wakes the screen.
+That is the practical way to keep Wi-Fi and hdc alive during a session.
+
