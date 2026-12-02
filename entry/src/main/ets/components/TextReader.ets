@@ -3,6 +3,7 @@ import { util } from '@kit.ArkTS';
 import { common } from '@kit.AbilityKit';
 import { acquireScreen, releaseScreen } from '../services/ScreenKeeper';
 import { ReadingState, loadReading, saveReading } from '../services/ReadingProgress';
+import { vibrator } from '@kit.SensorServiceKit';
 import { TextCache } from '../services/MediaCache';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 
@@ -41,6 +42,10 @@ export struct TextReader {
   @State pageIndex: number = 0;
   @State pageTextState: string = '';
   @State progress: number = 0;
+  @State menuOpen: boolean = false;
+  @State lineGap: number = 1.55;
+  @State sidePad: number = 0;
+  @State showProgress: boolean = true;
   @State fontSize: number = 13;
   @State error: string = '';
   @State encoding: string = 'utf-8';
@@ -236,8 +241,9 @@ export struct TextReader {
    */
   private layoutPage(start: number): PageSlice {
     const out: PageSlice = new PageSlice();
-    const perLineUnits: number = Math.max(4, (BODY_VP - 8) / this.fontSize);
-    const lineHeight: number = this.fontSize * 1.55;
+    const usable: number = BODY_VP - 8 - this.sidePad * 2;
+    const perLineUnits: number = Math.max(4, usable / this.fontSize);
+    const lineHeight: number = this.fontSize * this.lineGap;
     const maxLines: number = Math.max(1, Math.floor((BODY_VP - 8) / lineHeight));
     let units: number = 0;
     let lines: number = 1;
@@ -323,6 +329,18 @@ export struct TextReader {
     }
   }
 
+  /** One short tick per crown notch: the wheel is invisible, the tick is not. */
+  private tick(): void {
+    try {
+      vibrator.startVibration({ type: 'time', duration: 8 },
+        { id: 0, usage: 'physicalFeedback' }).catch(() => {
+      });
+    } catch (e) {
+    }
+  }
+
+  private layoutPageArgs(): void {
+  }
   private onCrown(event: CrownEvent): void {
     if (Date.now() < this.crownLockUntil) {
       return;
@@ -331,10 +349,12 @@ export struct TextReader {
     if (this.crownAccum > 12) {
       this.crownAccum = 0;
       this.crownLockUntil = Date.now() + 220;
+      this.tick();
       this.turn(1);
     } else if (this.crownAccum < -12) {
       this.crownAccum = 0;
       this.crownLockUntil = Date.now() + 220;
+      this.tick();
       this.turn(-1);
     }
   }
@@ -354,15 +374,49 @@ export struct TextReader {
       })
   }
 
+  @Builder
+  menuRow(label: string, value: string, onLeft: () => void, onRight: () => void) {
+    Row() {
+      Text('‹')
+        .fontSize(14)
+        .fontColor('#93C5FD')
+        .width(22)
+        .height(22)
+        .textAlign(TextAlign.Center)
+        .onClick(() => {
+          onLeft();
+        })
+      Column() {
+        Text(`${label} ${value}`)
+          .fontSize(11)
+          .fontColor('#E5E7EB')
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Center)
+      Text('›')
+        .fontSize(14)
+        .fontColor('#93C5FD')
+        .width(22)
+        .height(22)
+        .textAlign(TextAlign.Center)
+        .onClick(() => {
+          onRight();
+        })
+    }
+    .width('100%')
+    .height(26)
+  }
+
   build() {
     Stack({ alignContent: Alignment.Center }) {
       // --- the page: exactly the inscribed square, nothing else ---
       Column() {
         Text(this.pageTextState)
           .fontSize(this.fontSize)
-          .lineHeight(this.fontSize * 1.55)
+          .lineHeight(this.fontSize * this.lineGap)
           .fontColor('#E5E7EB')
           .width('100%')
+          .padding({ left: this.sidePad, right: this.sidePad })
           .textAlign(TextAlign.Start)
       }
       .width(BODY_VP)
@@ -380,10 +434,18 @@ export struct TextReader {
           })
       )
       .onClick((event: ClickEvent) => {
+        if (this.menuOpen) {
+          this.menuOpen = false;
+          return;
+        }
         if (event.y < 50) {
           this.turn(-1);
         } else if (event.y > 115) {
           this.turn(1);
+        } else {
+          // Centre tap opens the menu: swipes turn pages and the crown scrolls,
+          // so the tap is the only free gesture left.
+          this.menuOpen = true;
         }
       })
 
@@ -424,7 +486,7 @@ export struct TextReader {
       .hitTestBehavior(HitTestMode.Transparent)
 
       Column() {
-        Text(`第 ${this.pageIndex + 1} 页 · ${this.progress}%`)
+        Text(this.showProgress ? `第 ${this.pageIndex + 1} 页 · ${this.progress}%` : `第 ${this.pageIndex + 1} 页`)
           .fontSize(10)
           .fontColor('#93C5FD')
       }
@@ -434,6 +496,55 @@ export struct TextReader {
       .alignItems(HorizontalAlign.Center)
       .padding({ bottom: 8 })
       .hitTestBehavior(HitTestMode.Transparent)
+
+      // --- menu: centre tap opens it, 关闭 closes it ---
+      if (this.menuOpen) {
+        Column({ space: 2 }) {
+          this.menuRow('字号', `${this.fontSize}`, () => {
+            this.changeFont(1);
+          }, () => {
+            this.changeFont(-1);
+          })
+          this.menuRow('行距', this.lineGap < 1.45 ? '紧凑' : (this.lineGap < 1.7 ? '标准' : '宽松'),
+            () => {
+              this.lineGap = this.lineGap < 1.45 ? 1.55 : (this.lineGap < 1.7 ? 1.8 : 1.35);
+              this.renderFrom(this.pageStart);
+            }, () => {
+              this.lineGap = this.lineGap > 1.7 ? 1.55 : (this.lineGap > 1.45 ? 1.35 : 1.8);
+              this.renderFrom(this.pageStart);
+            })
+          this.menuRow('边距', this.sidePad === 0 ? '小' : (this.sidePad < 10 ? '中' : '大'),
+            () => {
+              this.sidePad = this.sidePad === 0 ? 6 : (this.sidePad < 10 ? 12 : 0);
+              this.renderFrom(this.pageStart);
+            }, () => {
+              this.sidePad = this.sidePad > 10 ? 6 : (this.sidePad > 0 ? 0 : 12);
+              this.renderFrom(this.pageStart);
+            })
+          this.menuRow('进度', this.showProgress ? '显示' : '隐藏', () => {
+            this.showProgress = !this.showProgress;
+          }, () => {
+            this.showProgress = !this.showProgress;
+          })
+          Text('关闭')
+            .fontSize(11)
+            .fontColor('#FCA5A5')
+            .width(96)
+            .height(22)
+            .textAlign(TextAlign.Center)
+            .backgroundColor('#1B2130')
+            .borderRadius(11)
+            .margin({ top: 2 })
+            .onClick(() => {
+              this.menuOpen = false;
+            })
+        }
+        .width(150)
+        .padding(6)
+        .backgroundColor('#151922')
+        .borderRadius(10)
+        .border({ width: 1, color: '#2B3446' })
+      }
 
       if (this.error.length > 0) {
         Column({ space: 6 }) {
@@ -462,4 +573,7 @@ export struct TextReader {
     })
   }
 }
+
+
+
 
