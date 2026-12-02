@@ -96,6 +96,42 @@ License: LGPL-3.0 (declared in the package metadata and the bundled LICENSE),
 which is compatible with this app as long as it stays a separate dynamically
 loaded `.so` and the notice is shipped.
 
+## The package does not run: measured on the watch
+
+The probe app (`Files_Probe`, bundle `io.github.leggerezza.Files.probe`) was built
+with `@ohos/ffmpeg-kit@1.0.1`, installed, and run. It fails at the first call:
+
+```
+FfProbe: getFFmpegVersion failed: the requested module '@normalized:Y&&&libffmpegkit_napi.so&'
+         does not provide an export name 'GetFFmpegVersion' which imported by
+         '&@ohos/ffmpeg-kit/src/main/ets/components/FFmpegMethod&1.0.1'
+FfProbe: exec failed: ... does not provide an export name 'FFmpegSessionCreateWithOneArguments'
+```
+
+The library loads but exposes nothing, so the NAPI module never initialised. The
+reason is in its dynamic dependencies:
+
+```
+$ llvm-readelf -d libs/arm64-v8a/libffmpegkit_napi.so | grep NEEDED
+libavcodec.so.60  libavdevice.so.60  libavfilter.so.9  libavformat.so.60
+libavutil.so.58   libpostproc.so.57  libswresample.so.4 libswscale.so.7
+libx264.so.164    libx265.so.215     libdav1d.so.7      libopenh264.so.7
+libgnutls.so.30   libnettle.so.6     libhogweed.so.4    libgmp.so.10
+libass.so.9       libfreetype.so.6   libharfbuzz.so.0   libfribidi.so.0
+libunibreak.so.5  libpng16.so.16     libxml2.so.2       libglib-2.0.so.0
+libbrotlidec.so.1 libbrotlienc.so.1  libbrotlicommon.so.1 libfftw3f.so.3
+libfftw3f_threads.so.3 libmp3lame.so.0 libchromaprint.so.1 libxvidcore.so.4
+liblzma.so.5      libpcre2-8.so.0    libintl.so.8       libidn2.so.0
+libtasn1.so.6     libaki_jsbind.so   libuv.so           libomp.so
+libomptarget.so   libc++_shared.so   ... (45 in total)
+```
+
+The HAR ships only `libffmpegkit_napi.so`, `libaki_jsbind.so`, `libc++_shared.so`,
+`libomp.so` and `libomptarget.so`. **All 30-odd FFmpeg and system dependencies are
+missing**, so `dlopen` cannot resolve them and the module object stays empty.
+
+This is a packaging defect in `@ohos/ffmpeg-kit@1.0.1`, not a configuration
+mistake on our side: the package simply cannot be used as published.
 ## Blocker: signing a separate probe app
 
 Automatic signing in this workspace is bound to the bundle name
@@ -124,4 +160,5 @@ Options, in order of preference:
 
 Nothing here is integrated into the main project, and the main project is not
 touched by the probe.
+
 
