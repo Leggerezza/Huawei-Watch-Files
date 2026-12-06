@@ -75,7 +75,13 @@ footer{position:fixed;left:0;right:0;bottom:0;background:#151922;border-top:1px 
 function shell(title: string, body: string): string {
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">`
     + `<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">`
-    + `<title>${esc(title)}</title><style>${STYLE}</style></head><body>${body}</body></html>`;
+    + `<title>${esc(title)}</title><div id="drop" class="drop">松开鼠标，上传到当前目录</div>
+<style>
+.drop{position:fixed;inset:0;display:none;align-items:center;justify-content:center;
+  background:rgba(17,24,39,.86);border:3px dashed #3B82F6;color:#DBEAFE;font-size:22px;
+  z-index:50;pointer-events:none}
+.drop.on{display:flex}
+</style><style>${STYLE}</style></head><body>${body}</body></html>`;
 }
 
 export function loginPage(error: string): string {
@@ -297,7 +303,13 @@ export function encPage(): string {
   <p class="muted" style="font-size:12px;margin-top:6px">刷新页面或重新打开标签页需要再次输入接入码：会话只保存在页面内存中，出于安全考虑不写入任何存储。</p>
   <p class="muted" style="font-size:12px;margin-top:12px">本模式使用 AES-256-GCM 加密文件与操作，可防止局域网被动监听；但页面本身经 HTTP 下发，<b>无法防止主动中间人篡改</b>，不等同于 HTTPS。</p>
 </div>
+<div id="drop" class="drop">松开鼠标，上传到当前目录</div>
 <style>
+.drop{position:fixed;inset:0;display:none;align-items:center;justify-content:center;
+  background:rgba(17,24,39,.86);border:3px dashed #3B82F6;color:#DBEAFE;font-size:22px;
+  z-index:50;pointer-events:none}
+.drop.on{display:flex}
+</style><style>
 #entries{display:flex;flex-direction:column;gap:4px;margin-top:6px}
 .entry{display:flex;align-items:center;gap:10px;height:40px;padding:0 10px;border-radius:8px;background:#141821;cursor:pointer;border:1px solid #1e2430}
 .entry:hover{background:#1a2030}
@@ -324,6 +336,7 @@ export function encPage(): string {
 <script src="/enc-client.js"></script>`;
   return shell('手表文件 · 应用层加密', body);
 }
+
 
 
 

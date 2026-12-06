@@ -326,7 +326,37 @@
       document.getElementById('code').value = '';
       start(code);
     };
-    document.getElementById('pick').onclick = function () {
+    // --- drag and drop: drop files anywhere on the page to upload them here ---
+    var drop = document.getElementById('drop');
+    var dragDepth = 0;
+    window.addEventListener('dragenter', function (ev) {
+      ev.preventDefault();
+      dragDepth += 1;
+      if (drop && state.sid) { drop.classList.add('on'); }
+    });
+    window.addEventListener('dragover', function (ev) {
+      ev.preventDefault();
+    });
+    window.addEventListener('dragleave', function (ev) {
+      ev.preventDefault();
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0 && drop) { drop.classList.remove('on'); }
+    });
+    window.addEventListener('drop', function (ev) {
+      ev.preventDefault();
+      dragDepth = 0;
+      if (drop) { drop.classList.remove('on'); }
+      if (!state.sid) { say('请先输入接入码连接，再拖入文件', true); return; }
+      var files = ev.dataTransfer && ev.dataTransfer.files;
+      if (!files || !files.length) { return; }
+      var chain = Promise.resolve();
+      for (var i = 0; i < files.length; i++) {
+        (function (f) {
+          chain = chain.then(function () { return upload(f); });
+        })(files[i]);
+      }
+      chain.then(function () { load(); });
+    });    document.getElementById('pick').onclick = function () {
       document.getElementById('file').click();
     };
     document.getElementById('file').onchange = function (ev) {
@@ -353,6 +383,7 @@
     };
   });
 })();
+
 
 
 
