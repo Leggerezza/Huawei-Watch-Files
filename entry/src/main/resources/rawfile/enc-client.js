@@ -208,7 +208,7 @@
     frame({ op: 'list', p: state.dir })
       .then(function (r) {
         state.busy = false;
-        if (!r.ok) { say(r.error, true); return; }
+        if (!r.ok) { say(r.error + '（路径 ' + state.dir + '）', true); return; }
         render(r);
         say('');
       })
@@ -334,6 +334,7 @@
     };
   });
 })();
+
 
 
 
