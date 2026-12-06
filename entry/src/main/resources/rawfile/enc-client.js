@@ -63,7 +63,19 @@
         } catch (e) { reject(e); return; }
         state.seq += 1;
         var body = JSON.stringify({ sid: state.sid, seq: state.seq, n: b64(nonce), ct: b64(ct) });
-        fetch('/enc/req', { method: 'POST', body: body, headers: { 'Content-Type': 'application/json' } })
+        // The watch drops idle connections, so a request can die in flight.
+        // One silent retry covers that without bothering the user.
+        function post(attempt) {
+          return fetch('/enc/req', { method: 'POST', body: body, headers: { 'Content-Type': 'application/json' } })
+            .catch(function (err) {
+              if (attempt > 0) {
+                return new Promise(function (res) { setTimeout(res, 350); })
+                  .then(function () { return post(attempt - 1); });
+              }
+              throw err;
+            });
+        }
+        post(1)
           .then(function (resp) {
             if (!resp.ok) {
               return resp.text().then(function (t) { throw new Error(resp.status + ' ' + t); });
@@ -88,6 +100,11 @@
 
   function fail(e) {
     var msg = String(e && e.message ? e.message : e);
+    if (msg.indexOf('Failed to fetch') >= 0 || msg.indexOf('NetworkError') >= 0) {
+      say('与手表的连接中断了。请确认手表在线、同一 Wi-Fi，然后刷新页面并重新输入接入码。', true);
+      state.busy = false;
+      return;
+    }
     if (msg.indexOf('400') === 0 || msg.indexOf('401') === 0) {
       reset();
       say('会话已过期或被拒绝，请重新输入接入码', true);
@@ -317,6 +334,7 @@
     };
   });
 })();
+
 
 
 
