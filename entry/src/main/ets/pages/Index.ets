@@ -15,6 +15,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { util } from '@kit.ArkTS';
 import { preferences } from '@kit.ArkData';
 import { acquireScreen, releaseScreen } from '../services/ScreenKeeper';
+import { BackgroundKeeper } from '../services/BackgroundKeeper';
 import { TextReader } from '../components/TextReader';
 
 // 466x466 px at density 2 => 233x233 vp of layout space.
@@ -161,6 +162,8 @@ struct Index {
   private hub: ServerHub | null = null;
   private started: boolean = false;
   private netWatchOn: boolean = false;
+  private keeper: BackgroundKeeper = new BackgroundKeeper();
+  @State keepAlive: boolean = false;
   private placeholder: FileDataPlaceholder = new FileDataPlaceholder();
   private bucketScroller: ListScroller = new ListScroller();
   private fileScroller: ListScroller = new ListScroller();
@@ -288,6 +291,20 @@ struct Index {
       }
     }
     this.pushLog('未获取到 IP：请确认手表已连接 Wi-Fi');
+  }
+
+  /** Silent audio keeps the process alive while backgrounded - the only mode the watch grants. */
+  private async toggleKeepAlive(): Promise<void> {
+    const ctx: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    if (this.keeper.isRunning()) {
+      await this.keeper.stop(ctx);
+      this.keepAlive = false;
+      this.pushLog('后台保活已关闭');
+      return;
+    }
+    const ok: boolean = await this.keeper.start(ctx);
+    this.keepAlive = ok;
+    this.pushLog(ok ? '后台保活已开启（静音播放，耗电略增）' : '后台保活启动失败');
   }
 
   /** Watches for the address changing or disappearing while the page is open. */
@@ -1016,6 +1033,14 @@ struct Index {
       Text(this.httpPort > 0 ? `访问码 ${this.httpCode}` : ' ')
         .fontSize(9)
         .fontColor('#FDE68A')
+      // The watch only grants the audioPlayback continuous task, so a silent
+      // loop is the one way to survive being backgrounded.
+      Text(this.keepAlive ? '后台保活：开（静音播放）' : '后台保活：关（点此开启）')
+        .fontSize(9)
+        .fontColor(this.keepAlive ? '#4ADE80' : '#6B7280')
+        .onClick(() => {
+          this.toggleKeepAlive();
+        })
       // FTP is plaintext and therefore opt-in; tapping asks for confirmation.
       Text(this.ftpRunning ? `ftp://${this.ip}:${this.ftpPort}` : 'FTP 未开启（点此开启）')
         .fontSize(9)
@@ -1409,6 +1434,7 @@ class FileDataPlaceholder implements IDataSource {
   unregisterDataChangeListener(listener: DataChangeListener): void {
   }
 }
+
 
 
 
