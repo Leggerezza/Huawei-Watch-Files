@@ -198,7 +198,11 @@ export class HttpServer {
       this.server = srv;
       this.port = candidate;
       srv.on('connect', (client: socket.TCPSocketConnection) => {
-        this.onClient(client);
+        try {
+          this.onClient(client);
+        } catch (e) {
+          this.log(`onClient threw: ${this.errText(e)}`);
+        }
       });
       srv.on('error', (err: BusinessError) => {
         this.log(`server error: ${this.errText(err)}`);
@@ -256,7 +260,11 @@ export class HttpServer {
     c.startedAt = Date.now();
     this.conns.push(c);
     client.on('message', (info: socket.SocketMessageInfo) => {
-      this.onData(c, info);
+      try {
+        this.onData(c, info);
+      } catch (e) {
+        this.log(`onData threw: ${this.errText(e)}`);
+      }
     });
     client.on('close', () => {
       this.closeConn(c);
@@ -659,7 +667,9 @@ export class HttpServer {
       // Handshake before login on purpose: in encrypted mode the access code
       // must never travel over plaintext HTTP, so the client proves knowledge
       // of it by authenticating its first encrypted frame instead.
-      this.handleEncHello(c);
+      this.handleEncHello(c).catch((e: Error) => {
+        this.log('hello failed: ' + e.message);
+      });
       return;
     }
     if (c.path === '/enc.js') {
@@ -708,7 +718,9 @@ export class HttpServer {
       return;
     }
     if (c.path === '/enc/req') {
-      this.handleEncRequest(c, body);
+      this.handleEncRequest(c, body).catch((e: Error) => {
+        this.log('enc request failed: ' + e.message);
+      });
       return;
     }
     if (c.path === '/login') {
@@ -1198,6 +1210,8 @@ export class HttpServer {
     this.onLog(msg);
   }
 }
+
+
 
 
 
