@@ -227,12 +227,34 @@ struct Index {
     const ctx: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
     this.ip = await getLocalIpv4();
     await hub.start(ctx.filesDir, this.ip, this.loadAsset(ctx, 'noble.js'), this.loadAsset(ctx, 'enc-client.js'));
+    // Wi-Fi often finishes connecting after the servers are up, and a server
+    // bound before that reports 0.0.0.0 forever. Keep asking, then restart once
+    // the address is real so the reported URL matches where it listens.
+    if (this.ip.length === 0 || this.ip === '0.0.0.0') {
+      this.watchIp(hub, ctx);
+    }
     probeBackgroundModes(ctx);
     await this.acquireKeepAlive();
   }
 
-  private async acquireKeepAlive(): Promise<void> {
-    try {
+  /** Polls for a real IPv4 address and restarts the servers onto it. */
+  private async watchIp(hub: ServerHub, ctx: common.UIAbilityContext): Promise<void> {
+    for (let i = 0; i < 20; i++) {
+      await new Promise<void>((resolve) => setTimeout(() => resolve(), 3000));
+      const ip: string = await getLocalIpv4();
+      if (ip.length > 0 && ip !== '0.0.0.0') {
+        this.ip = ip;
+        await hub.stop();
+        await hub.start(ctx.filesDir, ip, this.loadAsset(ctx, 'noble.js'),
+          this.loadAsset(ctx, 'enc-client.js'));
+        this.pushLog(`网络就绪，地址 ${ip}`);
+        return;
+      }
+    }
+    this.pushLog('未获取到 IP：请确认手表已连接 Wi-Fi');
+  }
+
+  private async acquireKeepAlive(): Promise<void> {    try {
       const ctx: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
       const info: wantAgent.WantAgentInfo = {
         wants: [{ bundleName: ctx.abilityInfo.bundleName, abilityName: ctx.abilityInfo.name }],
@@ -301,6 +323,13 @@ struct Index {
     }
   }
 
+  /** Never show 0.0.0.0: either a real address or an actionable hint. */
+  private addrText(): string {
+    if (this.ip.length === 0 || this.ip === '0.0.0.0') {
+      return 'IP 获取中…请确认手表已连 Wi-Fi';
+    }
+    return this.ip;
+  }
   private async toggleServer(): Promise<void> {
     const hub: ServerHub | null = this.hub;
     if (hub === null || this.busy) {
@@ -923,15 +952,19 @@ struct Index {
         .fontSize(11)
         .fontWeight(FontWeight.Bold)
         .fontColor(this.running ? '#4ADE80' : '#9CA3AF')
-      Text(this.ip)
+      Text(this.addrText())
         .fontSize(12)
         .fontColor('#FFFFFF')
-      Text(this.httpPort > 0 ? `网页 ${this.httpPort} 码 ${this.httpCode}` : '网页未启动')
-        .fontSize(8)
+      // Full URLs, so nothing has to be assembled in the user's head.
+      Text(this.httpPort > 0 ? `http://${this.ip}:${this.httpPort}` : '网页未启动')
+        .fontSize(9)
+        .fontColor('#FDE68A')
+      Text(this.httpPort > 0 ? `访问码 ${this.httpCode}` : ' ')
+        .fontSize(9)
         .fontColor('#FDE68A')
       // FTP is plaintext and therefore opt-in; tapping asks for confirmation.
-      Text(this.ftpRunning ? `FTP ${this.ftpPort} ${this.ftpUser}/${this.ftpPass}（明文）` : 'FTP 未开启（点此开启）')
-        .fontSize(8)
+      Text(this.ftpRunning ? `ftp://${this.ip}:${this.ftpPort}` : 'FTP 未开启（点此开启）')
+        .fontSize(9)
         .fontColor(this.ftpRunning ? '#FCA5A5' : '#6B7280')
         .onClick(() => {
           if (this.ftpRunning) {
@@ -1322,6 +1355,8 @@ class FileDataPlaceholder implements IDataSource {
   unregisterDataChangeListener(listener: DataChangeListener): void {
   }
 }
+
+
 
 
 

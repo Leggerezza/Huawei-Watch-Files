@@ -636,7 +636,9 @@ export class HttpServer {
     // Whitelist, not a blocklist: nothing outside it is reachable, and every
     // rejection is a constant 410 so it cannot leak a name or a structure.
     if (c.path === '/' && c.query.size === 0) {
-      this.respond(c, 302, 'Found', 'text/plain; charset=utf-8', '', '/enc');
+      // Serve the encrypted page directly: a bare 302 left visitors with no
+      // idea what to do next.
+      this.respondHtml(c, 200, encPage());
       return;
     }
     const allowed: boolean = c.path === '/enc' || c.path === '/enc.js' ||
@@ -1188,6 +1190,7 @@ export class HttpServer {
     this.onLog(msg);
   }
 }
+
 
 
 
