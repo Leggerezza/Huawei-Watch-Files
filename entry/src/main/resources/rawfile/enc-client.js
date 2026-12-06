@@ -19,7 +19,8 @@
     dir: '/',
     busy: false,
     queue: Promise.resolve(),
-    cancelled: false
+    cancelled: false,
+    navAt: 0
   };
 
   function b64(bytes) {
@@ -167,11 +168,23 @@
       row.appendChild(acts);
       if (e.dir) {
         row.onclick = function () {
-          state.dir = (state.dir === '/' ? '' : state.dir) + '/' + e.name;
+          // A double click must not descend twice into the same folder: it used
+          // to turn /Audio into /Audio/Audio and every later click 404'd.
+          var now = Date.now();
+          if (now - state.navAt < 600) { return; }
+          state.navAt = now;
+          var target = (state.dir === '/' ? '' : state.dir) + '/' + e.name;
+          if (target === state.dir) { return; }
+          state.dir = target;
           load();
         };
       } else {
-        row.onclick = function () { download(e.name); };
+        row.onclick = function () {
+          var now = Date.now();
+          if (now - state.navAt < 600) { return; }
+          state.navAt = now;
+          download(e.name);
+        };
       }
       var del = document.createElement('button');
       del.textContent = '删';
@@ -334,6 +347,7 @@
     };
   });
 })();
+
 
 
 
