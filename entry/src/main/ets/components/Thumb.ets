@@ -38,22 +38,33 @@ export struct Thumb {
     const path: string = this.realPath;
     try {
       src = image.createImageSource(path);
-      src.createPixelMap({
+      const source: image.ImageSource = src;
+      // Release only after the decode settles. Releasing in a finally block ran
+      // while createPixelMap was still decoding, which is a native use-after-free
+      // and showed up as SIGSEGV while the list was scrolling.
+      const done = (): void => {
+        try {
+          source.release();
+        } catch (e) {
+        }
+      };
+      source.createPixelMap({
         desiredSize: { width: 96, height: 96 },
         desiredPixelFormat: image.PixelMapFormat.RGBA_8888
       }).then((pm: image.PixelMap) => {
         ThumbCache.instance().put(path, pm);
         this.pixel = pm;
+        done();
       }).catch((err: Error) => {
         hilog.info(0x0100, 'WatchThumb', 'decode failed %{public}s', `${err.message}`);
+        done();
       });
     } catch (e) {
       hilog.info(0x0100, 'WatchThumb', 'open failed %{public}s', `${(e as Error).message}`);
-    } finally {
       if (src !== null) {
         try {
           src.release();
-        } catch (e) {
+        } catch (e2) {
         }
       }
     }

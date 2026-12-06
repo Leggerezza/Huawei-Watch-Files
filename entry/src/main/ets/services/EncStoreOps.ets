@@ -52,12 +52,8 @@ export class StoreOps implements EncStoreOps {
     const cap: number = 256 * 1024;
     const want: number = Math.max(0, Math.min(length > 0 ? length : cap, cap));
     const start: number = Math.max(0, Math.min(offset, total));
-    const slice: number[] = this.readRange(real, start, want);
-    const bytes: Uint8Array = new Uint8Array(slice.length);
-    for (let i = 0; i < slice.length; i++) {
-      bytes[i] = slice[i];
-    }
-    const end: number = start + slice.length;
+    const bytes: Uint8Array = this.readRange(real, start, want);
+    const end: number = start + bytes.length;
     return `{"ok":true,"off":${start},"total":${total},"eof":${end >= total},"data":"${new util.Base64Helper().encodeToStringSync(bytes)}"}`;
   }
 
@@ -191,18 +187,15 @@ export class StoreOps implements EncStoreOps {
     return trimmed;
   }
 
-  private readRange(real: string, offset: number, length: number): number[] {
-    const out: number[] = [];
+  private readRange(real: string, offset: number, length: number): Uint8Array {
     let file: fs.File | null = null;
     try {
       file = fs.openSync(real, fs.OpenMode.READ_ONLY);
       const buf: ArrayBuffer = new ArrayBuffer(length);
       const n: number = fs.readSync(file.fd, buf, { offset: offset, length: length });
-      const view: Uint8Array = new Uint8Array(buf);
-      for (let i = 0; i < n; i++) {
-        out.push(view[i]);
-      }
+      return new Uint8Array(buf).slice(0, n);
     } catch (e) {
+      return new Uint8Array(0);
     } finally {
       if (file !== null) {
         try {
@@ -211,13 +204,13 @@ export class StoreOps implements EncStoreOps {
         }
       }
     }
-    return out;
   }
 }
 
 function quote(text: string): string {
   return `"${text.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 }
+
 
 
 
