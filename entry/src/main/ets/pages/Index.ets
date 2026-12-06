@@ -14,6 +14,7 @@ import { VideoViewer } from '../components/VideoViewer';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { util } from '@kit.ArkTS';
 import { preferences } from '@kit.ArkData';
+import { acquireScreen, releaseScreen } from '../services/ScreenKeeper';
 import { TextReader } from '../components/TextReader';
 
 // 466x466 px at density 2 => 233x233 vp of layout space.
@@ -165,6 +166,19 @@ struct Index {
   private crownAccum: number = 0;
   private crownLockUntil: number = 0;
 
+  /**
+   * The watch drops Wi-Fi when the screen sleeps, which kills transfers. Keep the
+   * display on for as long as this page is visible (it is reference counted, so
+   * the readers and viewers still work).
+   */
+  onPageShow(): void {
+    const ctx: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    acquireScreen(ctx);
+  }
+
+  onPageHide(): void {
+    releaseScreen();
+  }
   aboutToAppear(): void {
     const ctx: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
     const store: FsStore = new FsStore(ctx.filesDir);
@@ -1371,6 +1385,7 @@ class FileDataPlaceholder implements IDataSource {
   unregisterDataChangeListener(listener: DataChangeListener): void {
   }
 }
+
 
 
 
