@@ -253,7 +253,9 @@
 
   function start(code) {
     reset();
-    say('正在建立加密会话…');
+    var go = document.getElementById('go');
+    if (go) { go.disabled = true; }
+    say('正在连接…（密钥派生约 1 秒）');
     hello(code).then(function () {
       return frame({ op: 'ping' });
     }).then(function (r) {
@@ -262,9 +264,10 @@
       document.getElementById('encui').style.display = '';
       say('加密会话已建立');
       load();
-    }).catch(function () {
+    }).catch(function (e) {
       reset();
-      say('接入码错误或握手失败', true);
+      if (go) { go.disabled = false; }
+      say('连接失败：' + (e && e.message ? e.message : '无法到达手表，请确认地址和端口'), true);
     });
   }
 
@@ -302,5 +305,6 @@
     };
   });
 })();
+
 
 

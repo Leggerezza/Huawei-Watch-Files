@@ -13,6 +13,7 @@ import { AudioViewer } from '../components/AudioViewer';
 import { VideoViewer } from '../components/VideoViewer';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { util } from '@kit.ArkTS';
+import { preferences } from '@kit.ArkData';
 import { TextReader } from '../components/TextReader';
 
 // 466x466 px at density 2 => 233x233 vp of layout space.
@@ -226,7 +227,22 @@ struct Index {
     this.started = true;
     const ctx: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
     this.ip = await getLocalIpv4();
-    await hub.start(ctx.filesDir, this.ip, this.loadAsset(ctx, 'noble.js'), this.loadAsset(ctx, 'enc-client.js'));
+    // Reuse the port from the previous run: a port that changes on every start
+    // turns the URL the user saved into a dead link.
+    let savedPort: number = 0;
+    try {
+      const store: preferences.Preferences = await preferences.getPreferences(ctx, 'watch_net');
+      savedPort = await store.get('httpPort', 0) as number;
+    } catch (e) {
+    }
+    await hub.start(ctx.filesDir, this.ip, this.loadAsset(ctx, 'noble.js'),
+      this.loadAsset(ctx, 'enc-client.js'), savedPort);
+    try {
+      const store: preferences.Preferences = await preferences.getPreferences(ctx, 'watch_net');
+      await store.put('httpPort', hub.status().httpPort);
+      await store.flush();
+    } catch (e) {
+    }
     // Wi-Fi often finishes connecting after the servers are up, and a server
     // bound before that reports 0.0.0.0 forever. Keep asking, then restart once
     // the address is real so the reported URL matches where it listens.
@@ -1355,6 +1371,7 @@ class FileDataPlaceholder implements IDataSource {
   unregisterDataChangeListener(listener: DataChangeListener): void {
   }
 }
+
 
 
 

@@ -154,7 +154,8 @@ export class HttpServer {
     return this.server !== null;
   }
 
-  async start(root: string, localIp: string, encBundle: string, encClient: string): Promise<HttpStatus> {
+  async start(root: string, localIp: string, encBundle: string, encClient: string,
+    preferredPort: number = 0): Promise<HttpStatus> {
     this.encBundle = encBundle;
     this.encClient = encClient;
     if (this.server !== null) {
@@ -178,8 +179,15 @@ export class HttpServer {
     }
 
     let lastError: string = '';
-    for (let attempt = 0; attempt < 24; attempt++) {
-      const candidate: number = PORT_MIN + Math.floor(Math.random() * (PORT_MAX - PORT_MIN));
+    // A port that changes on every restart turns the saved URL into a dead
+    // link, which reads as an unstable connection. Try the last good one first.
+    const candidates: number[] = [];
+    if (preferredPort >= PORT_MIN && preferredPort <= PORT_MAX) {
+      candidates.push(preferredPort);
+    }
+    candidates.push(PORT_MIN + Math.floor(Math.random() * (PORT_MAX - PORT_MIN)));
+    for (let i = 0; i < candidates.length; i++) {
+      const candidate: number = candidates[i];
       const srv: socket.TCPSocketServer = socket.constructTCPSocketServerInstance();
       try {
         await srv.listen({ address: '0.0.0.0', port: candidate, family: 1 });
@@ -1190,6 +1198,8 @@ export class HttpServer {
     this.onLog(msg);
   }
 }
+
+
 
 
 
