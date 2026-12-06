@@ -160,6 +160,7 @@ struct Index {
   private store: FsStore | null = null;
   private hub: ServerHub | null = null;
   private started: boolean = false;
+  private netWatchOn: boolean = false;
   private placeholder: FileDataPlaceholder = new FileDataPlaceholder();
   private bucketScroller: ListScroller = new ListScroller();
   private fileScroller: ListScroller = new ListScroller();
@@ -174,9 +175,14 @@ struct Index {
   onPageShow(): void {
     const ctx: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
     acquireScreen(ctx);
+    if (!this.netWatchOn) {
+      this.netWatchOn = true;
+      this.watchNetwork();
+    }
   }
 
   onPageHide(): void {
+    this.netWatchOn = false;
     releaseScreen();
   }
   aboutToAppear(): void {
@@ -284,6 +290,24 @@ struct Index {
     this.pushLog('未获取到 IP：请确认手表已连接 Wi-Fi');
   }
 
+  /** Watches for the address changing or disappearing while the page is open. */
+  private async watchNetwork(): Promise<void> {
+    while (this.netWatchOn) {
+      await new Promise<void>((resolve) => setTimeout(() => resolve(), 10000));
+      if (!this.netWatchOn) {
+        return;
+      }
+      const ip: string = await getLocalIpv4();
+      const missing: boolean = ip.length === 0 || ip === '0.0.0.0';
+      if (missing && this.ip !== '') {
+        this.ip = '';
+        this.pushLog('网络已断开');
+      } else if (!missing && ip !== this.ip) {
+        this.ip = ip;
+        this.pushLog(`网络地址变为 ${ip}`);
+      }
+    }
+  }
   private async acquireKeepAlive(): Promise<void> {    try {
       const ctx: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
       const info: wantAgent.WantAgentInfo = {
@@ -356,7 +380,7 @@ struct Index {
   /** Never show 0.0.0.0: either a real address or an actionable hint. */
   private addrText(): string {
     if (this.ip.length === 0 || this.ip === '0.0.0.0') {
-      return 'IP 获取中…请确认手表已连 Wi-Fi';
+      return '网络已断开：请检查手表 Wi-Fi';
     }
     return this.ip;
   }
@@ -1385,6 +1409,7 @@ class FileDataPlaceholder implements IDataSource {
   unregisterDataChangeListener(listener: DataChangeListener): void {
   }
 }
+
 
 
 
