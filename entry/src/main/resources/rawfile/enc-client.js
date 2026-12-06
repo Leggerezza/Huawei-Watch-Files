@@ -307,6 +307,12 @@
       // Focus the only field on the page and let Enter submit it: a form-less
       // input swallows Enter and the user just sees nothing happen.
       codeInput.focus();
+      // The code is 8 hex characters. An IME cannot be forced to latin from the
+      // page, so anything else typed is dropped as it arrives.
+      codeInput.addEventListener('input', function () {
+        var clean = codeInput.value.replace(/[^0-9a-fA-F]/g, '').toLowerCase().slice(0, 8);
+        if (clean !== codeInput.value) { codeInput.value = clean; }
+      });
       codeInput.addEventListener('keydown', function (ev) {
         if (ev.key === 'Enter') {
           ev.preventDefault();
@@ -316,7 +322,7 @@
     }
     document.getElementById('go').onclick = function () {
       var code = document.getElementById('code').value.trim();
-      if (code.length < 6) { say('请输入完整的接入码', true); return; }
+      if (code.length !== 8) { say('接入码是 8 位十六进制字符', true); return; }
       document.getElementById('code').value = '';
       start(code);
     };
@@ -347,6 +353,7 @@
     };
   });
 })();
+
 
 
 
