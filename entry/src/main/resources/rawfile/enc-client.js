@@ -272,6 +272,18 @@
   }
 
   document.addEventListener('DOMContentLoaded', function () {
+    var codeInput = document.getElementById('code');
+    if (codeInput) {
+      // Focus the only field on the page and let Enter submit it: a form-less
+      // input swallows Enter and the user just sees nothing happen.
+      codeInput.focus();
+      codeInput.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          document.getElementById('go').click();
+        }
+      });
+    }
     document.getElementById('go').onclick = function () {
       var code = document.getElementById('code').value.trim();
       if (code.length < 6) { say('请输入完整的接入码', true); return; }
@@ -305,6 +317,7 @@
     };
   });
 })();
+
 
 
 
