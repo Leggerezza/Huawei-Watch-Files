@@ -292,8 +292,9 @@ export function encPage(): string {
 <header><b>手表文件</b><small>应用层加密</small></header>
 <div class="card" id="gate">
   <p class="muted">输入手表「服务」页显示的一次性接入码。接入码只保存在本页面内存中，不写入 Cookie 或浏览器存储。</p>
-  <input type="password" id="code" inputmode="latin" autocomplete="off" placeholder="接入码" autofocus>
+  <input type="text" id="code" inputmode="latin" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="接入码" autofocus>
   <div class="row" style="margin-top:10px"><button id="go">连接</button></div>
+  <p class="muted" style="font-size:12px;margin-top:6px">刷新页面或重新打开标签页需要再次输入接入码：会话只保存在页面内存中，出于安全考虑不写入任何存储。</p>
   <p class="muted" style="font-size:12px;margin-top:12px">本模式使用 AES-256-GCM 加密文件与操作，可防止局域网被动监听；但页面本身经 HTTP 下发，<b>无法防止主动中间人篡改</b>，不等同于 HTTPS。</p>
 </div>
 <style>
@@ -323,4 +324,5 @@ export function encPage(): string {
 <script src="/enc-client.js"></script>`;
   return shell('手表文件 · 应用层加密', body);
 }
+
 
