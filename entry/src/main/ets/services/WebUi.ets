@@ -296,7 +296,18 @@ export function encPage(): string {
   <div class="row" style="margin-top:10px"><button id="go">连接</button></div>
   <p class="muted" style="font-size:12px;margin-top:12px">本模式使用 AES-256-GCM 加密文件与操作，可防止局域网被动监听；但页面本身经 HTTP 下发，<b>无法防止主动中间人篡改</b>，不等同于 HTTPS。</p>
 </div>
-<div id="encui" style="display:none">
+<style>
+#entries{display:flex;flex-direction:column;gap:4px;margin-top:6px}
+.entry{display:flex;align-items:center;gap:10px;height:40px;padding:0 10px;border-radius:8px;background:#141821;cursor:pointer;border:1px solid #1e2430}
+.entry:hover{background:#1a2030}
+.entry.up{background:#10141c;color:#93C5FD}
+.entry .ico{width:20px;text-align:center;font-size:15px;flex:none}
+.entry .name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.entry .meta{width:76px;flex:none;text-align:right;font-size:12px;color:#9CA3AF}
+.entry .acts{width:96px;flex:none;display:flex;gap:6px;justify-content:flex-end}
+.entry .acts button{height:26px;padding:0 10px;font-size:12px;line-height:1;border-radius:6px;background:#1f2937;color:#E5E7EB;border:1px solid #2b3648}
+.entry .acts button:hover{background:#374151}
+</style><div id="encui" style="display:none">
   <nav class="muted" style="padding:6px 14px">目录：<span id="path">/</span></nav>
   <div class="row" style="padding:0 14px 8px">
     <button class="ghost" id="pick">上传</button>
@@ -312,3 +323,4 @@ export function encPage(): string {
 <script src="/enc-client.js"></script>`;
   return shell('手表文件 · 应用层加密', body);
 }
+

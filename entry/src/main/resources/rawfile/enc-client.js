@@ -116,26 +116,38 @@
   function render(list) {
     var box = document.getElementById('entries');
     box.innerHTML = '';
-    var up = document.createElement('button');
-    up.textContent = '.. 上一级';
-    up.className = 'ghost';
-    up.onclick = function () {
-      var parts = state.dir.replace(/\/$/, '').split('/');
-      parts.pop();
-      state.dir = parts.join('/') || '/';
-      load();
-    };
-    if (state.dir !== '/') { box.appendChild(up); }
+    if (state.dir !== '/') {
+      var up = document.createElement('div');
+      up.className = 'entry up';
+      up.innerHTML = '<span class="ico">↰</span><span class="name">上一级</span><span class="meta"></span><span class="acts"></span>';
+      up.onclick = function () {
+        var parts = state.dir.replace(/\/$/, '').split('/');
+        parts.pop();
+        state.dir = parts.join('/') || '/';
+        load();
+      };
+      box.appendChild(up);
+    }
     (list.entries || []).forEach(function (e) {
       var row = document.createElement('div');
-      row.className = 'row entry';
+      row.className = 'entry';
+      var ico = document.createElement('span');
+      ico.className = 'ico';
+      ico.textContent = e.dir ? '📁' : '📄';
+      row.appendChild(ico);
       var name = document.createElement('span');
+      name.className = 'name';
       name.textContent = e.name;
-      name.className = 'grow';
       row.appendChild(name);
-      var meta = document.createElement('small');
-      meta.textContent = e.dir ? '目录' : (Math.round(e.size / 1024) + ' KB');
+      var meta = document.createElement('span');
+      meta.className = 'meta';
+      meta.textContent = e.dir ? '目录' : (e.size >= 1024 * 1024
+        ? (Math.round(e.size / 1024 / 1024 * 10) / 10 + ' MB')
+        : (Math.round(e.size / 1024) + ' KB'));
       row.appendChild(meta);
+      var acts = document.createElement('span');
+      acts.className = 'acts';
+      row.appendChild(acts);
       if (e.dir) {
         row.onclick = function () {
           state.dir = (state.dir === '/' ? '' : state.dir) + '/' + e.name;
@@ -165,8 +177,8 @@
           .then(function (r) { say(r.ok ? '已重命名' : r.error, !r.ok); load(); })
           .catch(fail);
       };
-      row.appendChild(ren);
-      row.appendChild(del);
+      acts.appendChild(ren);
+      acts.appendChild(del);
       box.appendChild(row);
     });
     document.getElementById('path').textContent = state.dir;
@@ -290,4 +302,5 @@
     };
   });
 })();
+
 
