@@ -2,6 +2,7 @@ import { fileIo as fs } from '@kit.CoreFileKit';
 import { util } from '@kit.ArkTS';
 import { FsEntry, FsStore } from './FsStore';
 import { EncStoreOps } from './EncChannel';
+import { Classifier } from './Classifier';
 
 /**
  * Store operations behind the encrypted channel.
@@ -14,9 +15,11 @@ import { EncStoreOps } from './EncChannel';
  */
 export class StoreOps implements EncStoreOps {
   private store: FsStore;
+  private classifier: Classifier = new Classifier('');
 
   constructor(store: FsStore) {
     this.store = store;
+    this.classifier = new Classifier(store.root);
   }
 
   listJson(path: string): string {
@@ -108,7 +111,16 @@ export class StoreOps implements EncStoreOps {
     } catch (e) {
       return '{"ok":false,"error":"重命名失败"}';
     }
-    return `{"ok":true,"off":${written},"done":${done},"name":${quote(finalName)},"path":${quote(`${dir === '/' ? '' : dir}/${finalName}`)}}`;
+    let finalPath: string = dir === '/' ? `/${finalName}` : `${dir}/${finalName}`;
+    if (done && dir === '/') {
+      // Same auto-archiving as the plaintext upload path: a file dropped on the
+      // root goes into its bucket, and the reply says where it actually landed.
+      const archived: string = this.classifier.fileRootUpload(finalReal, finalPath);
+      if (archived.length > 0) {
+        finalPath = archived;
+      }
+    }
+    return `{"ok":true,"off":${written},"done":${done},"name":${quote(finalName)},"path":${quote(finalPath)}}`;
   }
 
   deleteJson(path: string): string {
@@ -206,6 +218,7 @@ export class StoreOps implements EncStoreOps {
 function quote(text: string): string {
   return `"${text.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 }
+
 
 
 

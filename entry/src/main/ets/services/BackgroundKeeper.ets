@@ -54,19 +54,30 @@ export class BackgroundKeeper {
 
       const player: media.AVPlayer = await media.createAVPlayer();
       this.player = player;
+      // Open the file once, before the callbacks run: a throw inside a media
+      // callback is an uncaught Js Error and the framework kills the process.
+      const file: fs.File = fs.openSync(this.silentFile, fs.OpenMode.READ_ONLY);
+      let fdReady: boolean = false;
       player.on('stateChange', (state: string) => {
-        hilog.info(0x0100, 'WatchKeep', 'player state %{public}s', state);
-        if (state === 'initialized') {
-          const file: fs.File = fs.openSync(this.silentFile, fs.OpenMode.READ_ONLY);
-          player.fdSrc = { fd: file.fd };
-        } else if (state === 'prepared') {
-          player.loop = true;
-          player.setVolume(0);
-          player.play();
+        try {
+          hilog.info(0x0100, 'WatchKeep', 'player state %{public}s', state);
+          if (state === 'initialized' && !fdReady) {
+            player.fdSrc = { fd: file.fd };
+            fdReady = true;
+          } else if (state === 'prepared') {
+            player.loop = true;
+            player.setVolume(0);
+            player.play();
+          }
+        } catch (e) {
+          hilog.warn(0x0100, 'WatchKeep', 'player callback failed: %{public}s', `${(e as Error).message}`);
         }
       });
       player.on('error', (err: Error) => {
-        hilog.warn(0x0100, 'WatchKeep', 'player error %{public}s', err.message);
+        try {
+          hilog.warn(0x0100, 'WatchKeep', 'player error %{public}s', err.message);
+        } catch (e) {
+        }
       });
       this.running = true;
       hilog.info(0x0100, 'WatchKeep', 'background keep-alive started');
@@ -98,4 +109,5 @@ export class BackgroundKeeper {
     hilog.info(0x0100, 'WatchKeep', 'background keep-alive stopped');
   }
 }
+
 
