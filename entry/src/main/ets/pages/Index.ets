@@ -576,6 +576,14 @@ struct Index {
     return 233 - TOP_PAD_VP - BOTTOM_PAD_VP - HEADER_VP - TAB_VP;
   }
 
+  /** One crown handler for the page, routed to whatever list is showing. */
+  private onPageCrown(event: CrownEvent): void {
+    if (this.tab === 0 && this.filter.length === 0) {
+      this.crownToNextPage(event, this.bucketScroller, this.bucketPageIndex, this.buckets.length);
+    } else if (this.tab !== 3 && this.tab !== 4) {
+      this.crownToNextPage(event, this.fileScroller, this.filePageIndex, this.items.length);
+    }
+  }
   /** Crown turns one page per notch, with the same gate as the reader. */
   private crownToNextPage(event: CrownEvent, scroller: ListScroller, index: number, total: number): void {
     if (Date.now() < this.crownLockUntil) {
@@ -901,9 +909,6 @@ struct Index {
         .onScrollIndex((start: number) => {
           this.bucketPageIndex = start;
         })
-        .onDigitalCrown((event: CrownEvent) => {
-          this.crownToNextPage(event, this.bucketScroller, this.bucketPageIndex, this.buckets.length);
-        })
       } else {
         List({ scroller: this.fileScroller }) {
           ForEach(this.items, (item: FileItem, index: number) => {
@@ -923,9 +928,6 @@ struct Index {
         .focusOnTouch(true)
         .onScrollIndex((start: number) => {
           this.filePageIndex = start;
-        })
-        .onDigitalCrown((event: CrownEvent) => {
-          this.crownToNextPage(event, this.fileScroller, this.filePageIndex, this.items.length);
         })
       }
       if (this.note.length > 0) {
@@ -1360,6 +1362,12 @@ struct Index {
       // Everything except the full-screen viewer/overlays lives inside the
       // inscribed circle; the padding is on this Column, not on the Stack.
       .padding({ top: TOP_PAD_VP, bottom: BOTTOM_PAD_VP })
+      .focusable(true)
+      .defaultFocus(true)
+      .focusOnTouch(true)
+      .onDigitalCrown((event: CrownEvent) => {
+        this.onPageCrown(event);
+      })
 
       if (this.screen === 'image') {
         ImageViewer({
@@ -1480,6 +1488,7 @@ class FileDataPlaceholder implements IDataSource {
   unregisterDataChangeListener(listener: DataChangeListener): void {
   }
 }
+
 
 
 

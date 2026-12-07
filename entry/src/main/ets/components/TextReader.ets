@@ -396,12 +396,9 @@ export struct TextReader {
       Text('‹')
         .fontSize(14)
         .fontColor('#93C5FD')
-        .width(22)
+        .width(18)
         .height(22)
         .textAlign(TextAlign.Center)
-        .onClick(() => {
-          onLeft();
-        })
       Column() {
         Text(`${label} ${value}`)
           .fontSize(11)
@@ -412,15 +409,21 @@ export struct TextReader {
       Text('›')
         .fontSize(14)
         .fontColor('#93C5FD')
-        .width(22)
+        .width(18)
         .height(22)
         .textAlign(TextAlign.Center)
-        .onClick(() => {
-          onRight();
-        })
     }
     .width('100%')
     .height(26)
+    // The whole row is the target: tapping its left half steps back, its right
+    // half steps forward. A 22 px arrow is too small a target on a watch.
+    .onClick((event: ClickEvent) => {
+      if (event.x < 75) {
+        onLeft();
+      } else {
+        onRight();
+      }
+    })
   }
 
   build() {
@@ -593,6 +596,7 @@ export struct TextReader {
     })
   }
 }
+
 
 
 
