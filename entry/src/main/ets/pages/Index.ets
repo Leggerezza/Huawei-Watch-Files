@@ -175,6 +175,15 @@ struct Index {
    * display on for as long as this page is visible (it is reference counted, so
    * the readers and viewers still work).
    */
+  /** The crown only works while this page holds focus; take it back on return. */
+  private grabFocus(): void {
+    setTimeout(() => {
+      try {
+        this.getUIContext().getFocusController().requestFocus('home-root');
+      } catch (e) {
+      }
+    }, 80);
+  }
   onPageShow(): void {
     const ctx: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
     acquireScreen(ctx);
@@ -182,6 +191,7 @@ struct Index {
       this.netWatchOn = true;
       this.watchNetwork();
     }
+    this.grabFocus();
   }
 
   onPageHide(): void {
@@ -1365,6 +1375,7 @@ struct Index {
       .focusable(true)
       .defaultFocus(true)
       .focusOnTouch(true)
+      .id('home-root')
       .onDigitalCrown((event: CrownEvent) => {
         this.onPageCrown(event);
       })
@@ -1380,6 +1391,7 @@ struct Index {
           nextReal: this.neighborReal(1),
           onClose: () => {
             this.screen = 'browse';
+            this.grabFocus();
           },
           onPrev: () => {
             this.stepImage(-1);
@@ -1399,6 +1411,7 @@ struct Index {
           total: this.videoList.length,
           onClose: () => {
             this.screen = 'browse';
+            this.grabFocus();
           },
           onPrev: () => {
             this.stepVideo(-1);
@@ -1418,6 +1431,7 @@ struct Index {
           total: this.audioList.length,
           onClose: () => {
             this.screen = 'browse';
+            this.grabFocus();
           },
           onPrev: () => {
             this.stepAudio(-1);
@@ -1435,6 +1449,7 @@ struct Index {
           fileSize: this.openSize,
           onClose: () => {
             this.screen = 'browse';
+            this.grabFocus();
           }
         })
       }
@@ -1488,6 +1503,7 @@ class FileDataPlaceholder implements IDataSource {
   unregisterDataChangeListener(listener: DataChangeListener): void {
   }
 }
+
 
 
 
