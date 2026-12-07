@@ -919,6 +919,9 @@ struct Index {
         .onScrollIndex((start: number) => {
           this.bucketPageIndex = start;
         })
+        .onDigitalCrown((event: CrownEvent) => {
+          this.crownToNextPage(event, this.bucketScroller, this.bucketPageIndex, this.buckets.length);
+        })
       } else {
         List({ scroller: this.fileScroller }) {
           ForEach(this.items, (item: FileItem, index: number) => {
@@ -938,6 +941,9 @@ struct Index {
         .focusOnTouch(true)
         .onScrollIndex((start: number) => {
           this.filePageIndex = start;
+        })
+        .onDigitalCrown((event: CrownEvent) => {
+          this.crownToNextPage(event, this.fileScroller, this.filePageIndex, this.items.length);
         })
       }
       if (this.note.length > 0) {
@@ -1503,6 +1509,9 @@ class FileDataPlaceholder implements IDataSource {
   unregisterDataChangeListener(listener: DataChangeListener): void {
   }
 }
+
+
+
 
 
 
