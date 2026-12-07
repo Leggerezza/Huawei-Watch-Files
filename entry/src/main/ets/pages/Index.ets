@@ -13,6 +13,7 @@ import { AudioViewer } from '../components/AudioViewer';
 import { VideoViewer } from '../components/VideoViewer';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { util } from '@kit.ArkTS';
+import { vibrator } from '@kit.SensorServiceKit';
 import { preferences } from '@kit.ArkData';
 import { acquireScreen, releaseScreen } from '../services/ScreenKeeper';
 import { BackgroundKeeper } from '../services/BackgroundKeeper';
@@ -586,35 +587,35 @@ struct Index {
     return 233 - TOP_PAD_VP - BOTTOM_PAD_VP - HEADER_VP - TAB_VP;
   }
 
-  /** One crown handler for the page, routed to whatever list is showing. */
-  private onPageCrown(event: CrownEvent): void {
-    if (this.tab === 0 && this.filter.length === 0) {
-      this.crownToNextPage(event, this.bucketScroller, this.bucketPageIndex, this.buckets.length);
-    } else if (this.tab !== 3 && this.tab !== 4) {
-      this.crownToNextPage(event, this.fileScroller, this.filePageIndex, this.items.length);
-    }
-  }
-  /** Crown turns one page per notch, with the same gate as the reader. */
-  private crownToNextPage(event: CrownEvent, scroller: ListScroller, index: number, total: number): void {
-    if (Date.now() < this.crownLockUntil) {
-      return;
-    }
-    this.crownAccum += event.degree;
-    if (this.crownAccum > 12) {
-      this.crownAccum = 0;
-      this.crownLockUntil = Date.now() + 220;
-      if (index + 1 < total) {
-        scroller.scrollToIndex(index + 1, true, ScrollAlign.START);
-      }
-    } else if (this.crownAccum < -12) {
-      this.crownAccum = 0;
-      this.crownLockUntil = Date.now() + 220;
-      if (index > 0) {
-        scroller.scrollToIndex(index - 1, true, ScrollAlign.START);
-      }
+  /** One short vibration per wheel notch: the wheel is invisible, the tick is not. */
+  private hapticTick(): void {
+    try {
+      vibrator.startVibration({ type: 'time', duration: 8 },
+        { id: 0, usage: 'physicalFeedback' }).catch(() => {
+      });
+    } catch (e) {
     }
   }
 
+  /**
+   * Haptic only. List is one of the components with built-in crown scrolling, so
+   * this listener must not move anything - it gives every notch a tick and lets
+   * the system scroll the list itself.
+   */
+  private crownHaptic(event: CrownEvent): void {
+    if (event.degree === 0) {
+      return;
+    }
+    if (Date.now() < this.crownLockUntil) {
+      return;
+    }
+    this.crownAccum += Math.abs(event.degree);
+    if (this.crownAccum >= 8) {
+      this.crownAccum = 0;
+      this.crownLockUntil = Date.now() + 90;
+      this.hapticTick();
+    }
+  }
   private isAudioExt(name: string): boolean {
     return AUDIO_EXTENSIONS.indexOf(extensionOf(name)) >= 0;
   }
@@ -916,11 +917,13 @@ struct Index {
         .focusable(true)
         .defaultFocus(true)
         .focusOnTouch(true)
+        // List scrolls natively under the crown once focused; this only adds pitch.
+        .digitalCrownSensitivity(CrownSensitivity.MEDIUM)
         .onScrollIndex((start: number) => {
           this.bucketPageIndex = start;
         })
         .onDigitalCrown((event: CrownEvent) => {
-          this.crownToNextPage(event, this.bucketScroller, this.bucketPageIndex, this.buckets.length);
+          this.crownHaptic(event);
         })
       } else {
         List({ scroller: this.fileScroller }) {
@@ -939,11 +942,12 @@ struct Index {
         .focusable(true)
         .defaultFocus(true)
         .focusOnTouch(true)
+        .digitalCrownSensitivity(CrownSensitivity.MEDIUM)
         .onScrollIndex((start: number) => {
           this.filePageIndex = start;
         })
         .onDigitalCrown((event: CrownEvent) => {
-          this.crownToNextPage(event, this.fileScroller, this.filePageIndex, this.items.length);
+          this.crownHaptic(event);
         })
       }
       if (this.note.length > 0) {
@@ -1382,9 +1386,6 @@ struct Index {
       .defaultFocus(true)
       .focusOnTouch(true)
       .id('home-root')
-      .onDigitalCrown((event: CrownEvent) => {
-        this.onPageCrown(event);
-      })
 
       if (this.screen === 'image') {
         ImageViewer({
@@ -1509,6 +1510,11 @@ class FileDataPlaceholder implements IDataSource {
   unregisterDataChangeListener(listener: DataChangeListener): void {
   }
 }
+
+
+
+
+
 
 
 
