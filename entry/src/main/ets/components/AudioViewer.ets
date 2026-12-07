@@ -2,7 +2,8 @@ import { common, wantAgent } from '@kit.AbilityKit';
 import { backgroundTaskManager } from '@kit.BackgroundTasksKit';
 import { acquireScreen, releaseScreen } from '../services/ScreenKeeper';
 import { AudioPlayer, fmtClock } from '../services/AudioPlayer';
-import { Lyrics, loadLyrics } from '../services/Lrc';
+import { Lyrics, LyricLine, loadLyrics } from '../services/Lrc';
+import { promptAction } from '@kit.ArkUI';
 import { audio } from '@kit.AudioKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { BusinessError } from '@kit.BasicServicesKit';
@@ -39,6 +40,13 @@ export struct AudioViewer {
   /** Swipe right-to-left shows the lyric screen; it is a view, not a route. */
   @State showLyrics: boolean = false;
   @State lyrics: Lyrics = new Lyrics();
+  /** Follow the playback line; turning it off lets the lyric list be browsed. */
+  @State lyricsFollow: boolean = true;
+  @State sleepMinutes: number = 0;
+  @State sleepLeft: number = 0;
+  private lyricScroller: Scroller = new Scroller();
+  private sleepTimer: number = -1;
+  private lastLine: number = -1;
   private player: AudioPlayer = new AudioPlayer();
   private crownAccum: number = 0;
   private bgTask: boolean = false;
@@ -64,6 +72,7 @@ export struct AudioViewer {
     this.player.onTime = (position: number, duration: number) => {
       this.positionMs = position;
       this.durationMs = duration;
+      this.followLyrics();
     };
     this.player.onError = (message: string) => {
       this.error = `无法播放 (${message})`;
@@ -196,6 +205,47 @@ export struct AudioViewer {
   }
 
   /** The line being sung now, or a placeholder when there are no lyrics. */
+  private currentLineIndex(): number {
+    return this.lyrics.ok ? this.lyrics.indexAt(this.positionMs) : -1;
+  }
+  /** Keeps the highlighted line centred while playback runs. */
+  private followLyrics(): void {
+    if (!this.lyricsFollow || !this.lyrics.ok) {
+      return;
+    }
+    const line: number = this.lyrics.indexAt(this.positionMs);
+    if (line < 0 || line === this.lastLine) {
+      return;
+    }
+    this.lastLine = line;
+    try {
+      this.lyricScroller.scrollToIndex(line, true, ScrollAlign.CENTER);
+    } catch (e) {
+    }
+  }
+
+  /** 0 cancels; otherwise stop playback after that many minutes. */
+  private setSleepTimer(minutes: number): void {
+    if (this.sleepTimer !== -1) {
+      clearInterval(this.sleepTimer);
+      this.sleepTimer = -1;
+    }
+    this.sleepMinutes = minutes;
+    this.sleepLeft = minutes * 60;
+    if (minutes === 0) {
+      return;
+    }
+    this.sleepTimer = setInterval(() => {
+      this.sleepLeft -= 1;
+      if (this.sleepLeft <= 0) {
+        clearInterval(this.sleepTimer);
+        this.sleepTimer = -1;
+        this.sleepMinutes = 0;
+        this.sleepLeft = 0;
+        this.player.toggle();
+      }
+    }, 1000);
+  }
   private currentLyric(): string {
     if (!this.lyrics.ok) {
       return this.lyrics.found ? '这个歌词文件没有时间标记' : '没有同名歌词文件';
@@ -333,6 +383,25 @@ export struct AudioViewer {
         }
         .margin({ top: 2 })
 
+
+        // Sleep timer is real; the playlist entry is reserved for later.
+        Row({ space: 10 }) {
+          Text(this.sleepMinutes === 0 ? '定时关闭' : `剩 ${Math.ceil(this.sleepLeft / 60)} 分`)
+            .fontSize(9)
+            .fontColor(this.sleepMinutes === 0 ? '#93C5FD' : '#FDE68A')
+            .onClick(() => {
+              const next: number = this.sleepMinutes === 0 ? 15 :
+                (this.sleepMinutes === 15 ? 30 : (this.sleepMinutes === 30 ? 60 : 0));
+              this.setSleepTimer(next);
+            })
+          Text('歌单')
+            .fontSize(9)
+            .fontColor('#6B7280')
+            .onClick(() => {
+              promptAction.showToast({ message: '歌单功能预留', duration: 1500 });
+            })
+        }
+        .margin({ top: 2 })
         // The state line already says 无法播放; the raw code goes to hilog,
         // not into the page, where it collided with the counter in the bottom ear.
       }
@@ -342,8 +411,7 @@ export struct AudioViewer {
 
       // --- lyric screen: same square, reached by swiping right-to-left ---
       if (this.showLyrics) {
-        Column({ space: 8 }) {
-          Text('歌词').fontSize(9).fontColor('#93C5FD')
+        Column({ space: 2 }) {
           Text(this.name)
             .fontSize(8)
             .fontColor('#4B5563')
@@ -351,18 +419,49 @@ export struct AudioViewer {
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .width('100%')
             .textAlign(TextAlign.Center)
-          Text(this.currentLyric())
-            .fontSize(13)
-            .fontColor('#FFFFFF')
-            .textAlign(TextAlign.Center)
-            .maxLines(3)
+          if (this.lyrics.ok) {
+            List({ scroller: this.lyricScroller }) {
+              ForEach(this.lyrics.lines, (line: LyricLine, index: number) => {
+                ListItem() {
+                  Text(line.text.length > 0 ? line.text : '♪')
+                    .fontSize(index === this.currentLineIndex() ? 12 : 10)
+                    .fontColor(index === this.currentLineIndex() ? '#FFFFFF' : '#6B7280')
+                    .fontWeight(index === this.currentLineIndex() ? FontWeight.Bold : FontWeight.Normal)
+                    .width('100%')
+                    .textAlign(TextAlign.Center)
+                    .maxLines(3)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                }
+                .width('100%')
+                .padding({ top: 3, bottom: 3 })
+              }, (line: LyricLine, index: number) => `${index}-${line.timeMs}`)
+            }
             .width('100%')
-          Text(this.nextLyric())
-            .fontSize(10)
-            .fontColor('#9CA3AF')
-            .textAlign(TextAlign.Center)
-            .maxLines(2)
-            .width('100%')
+            .layoutWeight(1)
+            .scrollBar(BarState.Off)
+            .focusable(true)
+            .digitalCrownSensitivity(CrownSensitivity.MEDIUM)
+            Text(this.lyricsFollow ? '跟随播放（点此关闭）' : '已停止跟随（点此恢复）')
+              .fontSize(8)
+              .fontColor(this.lyricsFollow ? '#4ADE80' : '#FDE68A')
+              .onClick(() => {
+                this.lyricsFollow = !this.lyricsFollow;
+                if (this.lyricsFollow) {
+                  this.lastLine = -1;
+                  this.followLyrics();
+                }
+              })
+          } else {
+            Text(this.lyrics.found ? '这个歌词文件没有时间标记' : '没有同名歌词文件')
+              .fontSize(12)
+              .fontColor('#FFFFFF')
+            Text(this.lyrics.found ? this.lyrics.path : '放一个同名 .lrc 就会显示')
+              .fontSize(8)
+              .fontColor('#6B7280')
+              .textAlign(TextAlign.Center)
+              .maxLines(3)
+              .width('100%')
+          }
           Text(`${fmtClock(this.positionMs)} / ${fmtClock(this.durationMs)}`)
             .fontSize(9)
             .fontColor('#6B7280')
@@ -423,6 +522,11 @@ export struct AudioViewer {
     })
   }
 }
+
+
+
+
+
 
 
 
