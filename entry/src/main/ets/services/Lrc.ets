@@ -19,6 +19,8 @@ export class LyricLine {
 export class Lyrics {
   lines: LyricLine[] = [];
   ok: boolean = false;
+  /** True when an .lrc file actually exists, even if it has no timed lines. */
+  found: boolean = false;
   path: string = '';
 
   /** Index of the line that should be highlighted at `timeMs`, or -1. */
@@ -106,6 +108,7 @@ export function loadLyrics(audioPath: string): Lyrics {
     if (!fs.accessSync(path)) {
       return lyrics;
     }
+    lyrics.found = true;
     file = fs.openSync(path, fs.OpenMode.READ_ONLY);
     const size: number = fs.statSync(path).size;
     const buf: ArrayBuffer = new ArrayBuffer(size);
@@ -113,6 +116,7 @@ export function loadLyrics(audioPath: string): Lyrics {
     const text: string = util.TextDecoder.create('utf-8').decodeToString(new Uint8Array(buf).slice(0, n));
     const parsed: Lyrics = parseLrc(text);
     parsed.path = path;
+    parsed.found = true;
     hilog.info(0x0100, 'WatchLyrics', 'loaded %{public}d lines from %{public}s', parsed.lines.length, path);
     return parsed;
   } catch (e) {
@@ -127,3 +131,4 @@ export function loadLyrics(audioPath: string): Lyrics {
     }
   }
 }
+

@@ -129,6 +129,10 @@ export struct AudioViewer {
     this.positionMs = 0;
     this.durationMs = 0;
     this.error = '';
+    // Lyrics belong to the track, so they are re-resolved on every switch:
+    // an .lrc that arrived later still pairs, and the previous track's lines
+    // never linger on the screen.
+    this.lyrics = loadLyrics(this.realPath);
     this.open();
     this.readSystemVolume();
   }
@@ -194,7 +198,7 @@ export struct AudioViewer {
   /** The line being sung now, or a placeholder when there are no lyrics. */
   private currentLyric(): string {
     if (!this.lyrics.ok) {
-      return this.lyrics.path.length > 0 ? '歌词为空' : '没有歌词文件';
+      return this.lyrics.found ? '这个歌词文件没有时间标记' : '没有同名歌词文件';
     }
     const i: number = this.lyrics.indexAt(this.positionMs);
     return i < 0 ? this.lyrics.lines[0].text : this.lyrics.lines[i].text;
@@ -202,7 +206,7 @@ export struct AudioViewer {
 
   private nextLyric(): string {
     if (!this.lyrics.ok) {
-      return this.lyrics.path.length > 0 ? this.lyrics.path : '放一个同名 .lrc 就会显示';
+      return this.lyrics.found ? this.lyrics.path : '放一个同名 .lrc 就会显示';
     }
     const i: number = this.lyrics.indexAt(this.positionMs);
     const n: number = i + 1;
@@ -339,9 +343,14 @@ export struct AudioViewer {
       // --- lyric screen: same square, reached by swiping right-to-left ---
       if (this.showLyrics) {
         Column({ space: 8 }) {
-          Text('歌词')
-            .fontSize(9)
-            .fontColor('#93C5FD')
+          Text('歌词').fontSize(9).fontColor('#93C5FD')
+          Text(this.name)
+            .fontSize(8)
+            .fontColor('#4B5563')
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .width('100%')
+            .textAlign(TextAlign.Center)
           Text(this.currentLyric())
             .fontSize(13)
             .fontColor('#FFFFFF')
@@ -414,6 +423,8 @@ export struct AudioViewer {
     })
   }
 }
+
+
 
 
 

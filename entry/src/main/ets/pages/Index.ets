@@ -895,6 +895,9 @@ struct Index {
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)
         .scrollSnapAlign(ScrollSnapAlign.START)
+        .focusable(true)
+        .defaultFocus(true)
+        .focusOnTouch(true)
         .onScrollIndex((start: number) => {
           this.bucketPageIndex = start;
         })
@@ -915,6 +918,9 @@ struct Index {
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)
         .scrollSnapAlign(ScrollSnapAlign.START)
+        .focusable(true)
+        .defaultFocus(true)
+        .focusOnTouch(true)
         .onScrollIndex((start: number) => {
           this.filePageIndex = start;
         })
@@ -1474,6 +1480,7 @@ class FileDataPlaceholder implements IDataSource {
   unregisterDataChangeListener(listener: DataChangeListener): void {
   }
 }
+
 
 
 
