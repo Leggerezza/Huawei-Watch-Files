@@ -1,6 +1,7 @@
 import { common, wantAgent } from '@kit.AbilityKit';
 import { backgroundTaskManager } from '@kit.BackgroundTasksKit';
 import { promptAction } from '@kit.ArkUI';
+import { ArcList, ArcListItem, LengthMetrics } from '@kit.ArkUI';
 import { ServerHub, ServerStatus } from '../services/ServerHub';
 import { FsStore } from '../services/FsStore';
 import { FileItem, FileListView, FileViewKind, BucketStat, bucketOf } from '../services/FileListView';
@@ -589,11 +590,19 @@ struct Index {
 
   /** One short vibration per wheel notch: the wheel is invisible, the tick is not. */
   private hapticTick(): void {
+    // The platform's own detent preset: a bare 8 ms 'time' vibration is below
+    // what the motor can produce and is not felt at all.
     try {
-      vibrator.startVibration({ type: 'time', duration: 8 },
-        { id: 0, usage: 'physicalFeedback' }).catch(() => {
-      });
+      vibrator.startVibration({ type: 'preset', effectId: 'haptic.clock.timer' },
+        { id: 0, usage: 'physicalFeedback' })
+        .catch((err: Error) => {
+          hilog.warn(0x0100, 'WatchHaptic', 'preset failed: %{public}s', err.message);
+          vibrator.startVibration({ type: 'time', duration: 20 },
+            { id: 0, usage: 'physicalFeedback' }).catch(() => {
+          });
+        });
     } catch (e) {
+      hilog.warn(0x0100, 'WatchHaptic', 'tick threw: %{public}s', `${(e as Error).message}`);
     }
   }
 
@@ -612,14 +621,14 @@ struct Index {
       return;
     }
     this.crownAccum += event.degree;
-    if (this.crownAccum >= 8) {
+    if (this.crownAccum >= 6) {
       this.crownAccum = 0;
       this.crownLockUntil = Date.now() + 140;
       this.hapticTick();
       if (index > 0) {
         scroller.scrollToIndex(index - 1, true, ScrollAlign.START);
       }
-    } else if (this.crownAccum <= -8) {
+    } else if (this.crownAccum <= -6) {
       this.crownAccum = 0;
       this.crownLockUntil = Date.now() + 140;
       this.hapticTick();
@@ -909,68 +918,109 @@ struct Index {
   filesPane() {
     Column() {
       this.header()
-      // One item per screen, snapped. A List rather than a Swiper: List has
-      // friction() and scrollSnapAlign(), and it takes a crown handler, which a
-      // Swiper cannot - the crown did nothing on these pages before.
-      if (this.tab === 0 && this.filter.length === 0) {
-        List({ scroller: this.bucketScroller }) {
-          ForEach(this.buckets, (stat: BucketStat) => {
-            ListItem() {
-              this.bucketPage(stat)
-            }
-            .height(this.pageHeight())
-          }, (stat: BucketStat) => stat.name)
+      // ArcList is the wearable container the official MusicHome sample uses; it
+      // is wrapped so its arc drawing is clipped to the area above the tab bar.
+      Column() {
+        if (this.tab === 0 && this.filter.length === 0) {
+          ArcList() {
+            ForEach(this.buckets, (stat: BucketStat) => {
+              ArcListItem() {
+                this.pillRow(bucketIcon(stat.name), stat.name,
+                  `${stat.count} 项 · ${fmtSize(stat.bytes)}`, () => {
+                    this.openBucketAt(stat.name);
+                  }, () => {
+                  })
+              }
+              .width('90%')
+            }, (stat: BucketStat) => stat.name)
+          }
+          .width('100%')
+          .height('100%')
+          .space(LengthMetrics.vp(8))
+          .scrollBar(BarState.Off)
+          .focusable(true)
+          .focusOnTouch(true)
+          .defaultFocus(true)
+          .padding({ left: 4, right: 4 })
+        } else {
+          ArcList() {
+            ForEach(this.items, (item: FileItem) => {
+              ArcListItem() {
+                this.pillRow(iconOf(item), item.name, item.isDir ? '目录' : fmtSize(item.size), () => {
+                  this.onRowTap(item);
+                }, () => {
+                  this.detailPath = item.path;
+                })
+              }
+              .width('90%')
+            }, (item: FileItem) => item.path)
+          }
+          .width('100%')
+          .height('100%')
+          .space(LengthMetrics.vp(8))
+          .scrollBar(BarState.Off)
+          .focusable(true)
+          .focusOnTouch(true)
+          .defaultFocus(true)
+          .padding({ left: 4, right: 4 })
         }
-        .width('100%')
-        .layoutWeight(1)
-        .scrollBar(BarState.Off)
-        .edgeEffect(EdgeEffect.Spring)
-        .scrollSnapAlign(ScrollSnapAlign.START)
-        .focusable(true)
-        .defaultFocus(true)
-        .focusOnTouch(true)
-        .onScrollIndex((start: number) => {
-          this.bucketPageIndex = start;
-        })
-        .onDigitalCrown((event: CrownEvent) => {
-          this.crownStep(event, this.bucketScroller, this.bucketPageIndex, this.buckets.length);
-        })
-      } else {
-        List({ scroller: this.fileScroller }) {
-          ForEach(this.items, (item: FileItem, index: number) => {
-            ListItem() {
-              this.filePage(item, index)
-            }
-            .height(this.pageHeight())
-          }, (item: FileItem) => `${item.path}`)
-        }
-        .width('100%')
-        .layoutWeight(1)
-        .scrollBar(BarState.Off)
-        .edgeEffect(EdgeEffect.Spring)
-        .scrollSnapAlign(ScrollSnapAlign.START)
-        .focusable(true)
-        .defaultFocus(true)
-        .focusOnTouch(true)
-        .onScrollIndex((start: number) => {
-          this.filePageIndex = start;
-        })
-        .onDigitalCrown((event: CrownEvent) => {
-          this.crownStep(event, this.fileScroller, this.filePageIndex, this.items.length);
-        })
       }
+      .width('100%')
+      .layoutWeight(1)
+      .clip(true)
       if (this.note.length > 0) {
         Text(this.note)
           .fontSize(9)
           .fontColor('#FCA5A5')
-          .height(12)
+          .maxLines(1)
+          .padding({ bottom: 2 })
       }
     }
     .width('100%')
     .layoutWeight(1)
   }
 
-  /** One bucket per page: big glyph, big name, count underneath. */
+  /** One capsule row, styled after the official watch song list. */
+  @Builder
+  pillRow(icon: string, name: string, meta: string, onTap: () => void, onHold: () => void) {
+    Row({ space: 10 }) {
+      Text(icon)
+        .fontSize(20)
+        .width(26)
+        .textAlign(TextAlign.Center)
+      Column({ space: 2 }) {
+        Text(name)
+          .fontSize(16)
+          .fontWeight(FontWeight.Medium)
+          .fontColor('#FFFFFF')
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .width('100%')
+          .textAlign(TextAlign.Start)
+        Text(meta)
+          .fontSize(14)
+          .fontColor('#999999')
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .width('100%')
+          .textAlign(TextAlign.Start)
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+    }
+    .padding({ top: 10, bottom: 10, left: 12, right: 12 })
+    .backgroundColor('#262626')
+    .borderRadius('100%')
+    .onClick(() => {
+      onTap();
+    })
+    .gesture(
+      LongPressGesture({ repeat: false })
+        .onAction(() => {
+          onHold();
+        })
+    )
+  }
   @Builder
   bucketPage(stat: BucketStat) {
     Column({ space: 6 }) {
@@ -1383,7 +1433,7 @@ struct Index {
         }
         .width(176)
         .height(TAB_VP)
-        .backgroundColor('#15192280')
+        .backgroundColor('#151922')
         .borderRadius(TAB_VP / 2)
       }
       .width('100%')
@@ -1519,6 +1569,10 @@ class FileDataPlaceholder implements IDataSource {
   unregisterDataChangeListener(listener: DataChangeListener): void {
   }
 }
+
+
+
+
 
 
 

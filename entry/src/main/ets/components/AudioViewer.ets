@@ -308,33 +308,25 @@ export struct AudioViewer {
           .width('100%')
           .textAlign(TextAlign.Center)
 
-        Stack({ alignContent: Alignment.Start }) {
-          Row()
-            .width('100%')
-            .height(5)
-            .backgroundColor('#1F2937')
-            .borderRadius(3)
-          Row()
-            .width(`${this.pct()}%`)
-            .height(5)
-            .backgroundColor('#4ADE80')
-            .borderRadius(3)
-        }
-        .width(135)
-        .height(12)
-        .onClick((event: ClickEvent) => {
-          // Tap anywhere on the bar to seek: the progress display is also the
-          // scrubber, so there is one place to look and one place to touch.
-          if (this.durationMs <= 0) {
-            return;
-          }
-          const ratio: number = Math.min(1, Math.max(0, event.x / 135));
-          this.player.seekMs(Math.round(ratio * this.durationMs));
+        // Official watch style: a Slider with a 1 vp transparent block, so the
+        // bar reads as a thin line that is still easy to scrub.
+        Slider({
+          value: this.positionMs,
+          min: 0,
+          max: Math.max(1, this.durationMs),
+          style: SliderStyle.OutSet
         })
-
-        Text(`${fmtClock(this.positionMs)} / ${fmtClock(this.durationMs)}`)
-          .fontSize(10)
-          .fontColor('#CBD5E1')
+          .blockColor('#00FFFFFF')
+          .selectedColor('#DBFFFFFF')
+          .trackColor('#33FFFFFF')
+          .trackThickness(3)
+          .width('94%')
+          .height(16)
+          .onChange((value: number, mode: SliderChangeMode) => {
+            if (mode === SliderChangeMode.End) {
+              this.player.seekMs(Math.round(value));
+            }
+          })
         if (this.sleepMinutes > 0) {
           Text(`定时 ${this.sleepText()}`)
             .fontSize(9)
