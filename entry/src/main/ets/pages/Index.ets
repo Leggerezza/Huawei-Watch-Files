@@ -602,18 +602,30 @@ struct Index {
    * this listener must not move anything - it gives every notch a tick and lets
    * the system scroll the list itself.
    */
-  private crownHaptic(event: CrownEvent): void {
-    if (event.degree === 0) {
+  /**
+   * One page per notch. Rotating forward moves the list forward, which is the
+   * previous index in a top-to-bottom list; the lock is short enough that a
+   * continuous spin keeps stepping.
+   */
+  private crownStep(event: CrownEvent, scroller: ListScroller, index: number, total: number): void {
+    if (event.degree === 0 || Date.now() < this.crownLockUntil) {
       return;
     }
-    if (Date.now() < this.crownLockUntil) {
-      return;
-    }
-    this.crownAccum += Math.abs(event.degree);
+    this.crownAccum += event.degree;
     if (this.crownAccum >= 8) {
       this.crownAccum = 0;
-      this.crownLockUntil = Date.now() + 90;
+      this.crownLockUntil = Date.now() + 140;
       this.hapticTick();
+      if (index > 0) {
+        scroller.scrollToIndex(index - 1, true, ScrollAlign.START);
+      }
+    } else if (this.crownAccum <= -8) {
+      this.crownAccum = 0;
+      this.crownLockUntil = Date.now() + 140;
+      this.hapticTick();
+      if (index + 1 < total) {
+        scroller.scrollToIndex(index + 1, true, ScrollAlign.START);
+      }
     }
   }
   private isAudioExt(name: string): boolean {
@@ -917,13 +929,11 @@ struct Index {
         .focusable(true)
         .defaultFocus(true)
         .focusOnTouch(true)
-        // List scrolls natively under the crown once focused; this only adds pitch.
-        .digitalCrownSensitivity(CrownSensitivity.MEDIUM)
         .onScrollIndex((start: number) => {
           this.bucketPageIndex = start;
         })
         .onDigitalCrown((event: CrownEvent) => {
-          this.crownHaptic(event);
+          this.crownStep(event, this.bucketScroller, this.bucketPageIndex, this.buckets.length);
         })
       } else {
         List({ scroller: this.fileScroller }) {
@@ -942,12 +952,11 @@ struct Index {
         .focusable(true)
         .defaultFocus(true)
         .focusOnTouch(true)
-        .digitalCrownSensitivity(CrownSensitivity.MEDIUM)
         .onScrollIndex((start: number) => {
           this.filePageIndex = start;
         })
         .onDigitalCrown((event: CrownEvent) => {
-          this.crownHaptic(event);
+          this.crownStep(event, this.fileScroller, this.filePageIndex, this.items.length);
         })
       }
       if (this.note.length > 0) {
@@ -1510,6 +1519,8 @@ class FileDataPlaceholder implements IDataSource {
   unregisterDataChangeListener(listener: DataChangeListener): void {
   }
 }
+
+
 
 
 

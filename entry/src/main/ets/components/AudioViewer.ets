@@ -42,6 +42,8 @@ export struct AudioViewer {
   @State lyrics: Lyrics = new Lyrics();
   /** Follow the playback line; turning it off lets the lyric list be browsed. */
   @State lyricsFollow: boolean = true;
+  /** Secondary page: volume, sleep timer and playlist live here, not on the player. */
+  @State showMenu: boolean = false;
   @State sleepMinutes: number = 0;
   @State sleepLeft: number = 0;
   private lyricScroller: Scroller = new Scroller();
@@ -205,6 +207,14 @@ export struct AudioViewer {
   }
 
   /** The line being sung now, or a placeholder when there are no lyrics. */
+  /** mm:ss left on the sleep timer. */
+  private sleepText(): string {
+    const s: number = Math.max(0, this.sleepLeft);
+    const m: number = Math.floor(s / 60);
+    const sec: number = s % 60;
+    return `\:\\`;
+  }
+
   private currentLineIndex(): number {
     return this.lyrics.ok ? this.lyrics.indexAt(this.positionMs) : -1;
   }
@@ -290,6 +300,9 @@ export struct AudioViewer {
         Text(this.name)
           .fontSize(9)
           .fontColor('#9CA3AF')
+          .onClick(() => {
+            this.showMenu = true;
+          })
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .width('100%')
@@ -322,6 +335,11 @@ export struct AudioViewer {
         Text(`${fmtClock(this.positionMs)} / ${fmtClock(this.durationMs)}`)
           .fontSize(10)
           .fontColor('#CBD5E1')
+        if (this.sleepMinutes > 0) {
+          Text(`定时 ${this.sleepText()}`)
+            .fontSize(9)
+            .fontColor('#FDE68A')
+        }
 
         if (this.sysVolume === 0) {
           Text('系统媒体音量为 0，请调高音量')
@@ -353,55 +371,7 @@ export struct AudioViewer {
         }
         .margin({ top: 2 })
 
-        // --- volume: explicit - / + around a bar that also accepts a tap ---
-        Row({ space: 6 }) {
-          this.roundButton('−', 28, 14, '#1B2130', '#93C5FD', () => {
-            this.changeVolume(-0.1);
-          })
-          Stack({ alignContent: Alignment.Start }) {
-            Row()
-              .width('100%')
-              .height(5)
-              .backgroundColor('#1F2937')
-              .borderRadius(3)
-            Row()
-              .width(`${Math.round(this.volume * 100)}%`)
-              .height(5)
-              .backgroundColor('#FDE68A')
-              .borderRadius(3)
-          }
-          .width(78)
-          .height(5)
-          .onClick((event: ClickEvent) => {
-            const ratio: number = Math.min(1, Math.max(0, event.x / 78));
-            this.volume = Math.round(ratio * 10) / 10;
-            this.player.setVolume(this.volume);
-          })
-          this.roundButton('+', 28, 14, '#1B2130', '#93C5FD', () => {
-            this.changeVolume(0.1);
-          })
-        }
-        .margin({ top: 2 })
 
-
-        // Sleep timer is real; the playlist entry is reserved for later.
-        Row({ space: 10 }) {
-          Text(this.sleepMinutes === 0 ? '定时关闭' : `剩 ${Math.ceil(this.sleepLeft / 60)} 分`)
-            .fontSize(9)
-            .fontColor(this.sleepMinutes === 0 ? '#93C5FD' : '#FDE68A')
-            .onClick(() => {
-              const next: number = this.sleepMinutes === 0 ? 15 :
-                (this.sleepMinutes === 15 ? 30 : (this.sleepMinutes === 30 ? 60 : 0));
-              this.setSleepTimer(next);
-            })
-          Text('歌单')
-            .fontSize(9)
-            .fontColor('#6B7280')
-            .onClick(() => {
-              promptAction.showToast({ message: '歌单功能预留', duration: 1500 });
-            })
-        }
-        .margin({ top: 2 })
         // The state line already says 无法播放; the raw code goes to hilog,
         // not into the page, where it collided with the counter in the bottom ear.
       }
@@ -410,6 +380,69 @@ export struct AudioViewer {
       .justifyContent(FlexAlign.Center)
 
       // --- lyric screen: same square, reached by swiping right-to-left ---
+      if (this.showMenu) {
+        Column({ space: 6 }) {
+          Text('设置')
+            .fontSize(11)
+            .fontColor('#93C5FD')
+          Row({ space: 6 }) {
+            Text('−')
+              .fontSize(16)
+              .fontColor('#93C5FD')
+              .width(30)
+              .height(30)
+              .textAlign(TextAlign.Center)
+              .backgroundColor('#1B2130')
+              .borderRadius(15)
+              .onClick(() => {
+                this.changeVolume(-0.1);
+              })
+            Text(`音量 ${Math.round(this.volume * 100)}%`)
+              .fontSize(10)
+              .fontColor('#E5E7EB')
+              .layoutWeight(1)
+              .textAlign(TextAlign.Center)
+            Text('+')
+              .fontSize(16)
+              .fontColor('#93C5FD')
+              .width(30)
+              .height(30)
+              .textAlign(TextAlign.Center)
+              .backgroundColor('#1B2130')
+              .borderRadius(15)
+              .onClick(() => {
+                this.changeVolume(0.1);
+              })
+          }
+          .width('100%')
+          Text(this.sleepMinutes === 0 ? '定时关闭：关' :
+            `定时关闭：${this.sleepText()}`)
+            .fontSize(10)
+            .fontColor(this.sleepMinutes === 0 ? '#9CA3AF' : '#FDE68A')
+            .onClick(() => {
+              const next: number = this.sleepMinutes === 0 ? 15 :
+                (this.sleepMinutes === 15 ? 30 : (this.sleepMinutes === 30 ? 60 : 0));
+              this.setSleepTimer(next);
+            })
+          Text('歌单')
+            .fontSize(10)
+            .fontColor('#9CA3AF')
+            .onClick(() => {
+              promptAction.showToast({ message: '歌单功能预留', duration: 1500 });
+            })
+          Text('返回')
+            .fontSize(10)
+            .fontColor('#FCA5A5')
+            .onClick(() => {
+              this.showMenu = false;
+            })
+        }
+        .width(150)
+        .padding(8)
+        .backgroundColor('#151922')
+        .borderRadius(10)
+        .border({ width: 1, color: '#2B3446' })
+      }
       if (this.showLyrics) {
         Column({ space: 2 }) {
           Text(this.name)
@@ -465,12 +498,18 @@ export struct AudioViewer {
           Text(`${fmtClock(this.positionMs)} / ${fmtClock(this.durationMs)}`)
             .fontSize(9)
             .fontColor('#6B7280')
-          Text('右滑返回播放界面')
-            .fontSize(8)
-            .fontColor('#4B5563')
+          Row({ space: 6 }) {
+            Text('●')
+              .fontSize(7)
+              .fontColor('#4B5563')
+            Text('●')
+              .fontSize(7)
+              .fontColor('#93C5FD')
+          }
         }
-        .width(165)
-        .height(165)
+        .width('100%')
+        .height('100%')
+        .padding({ left: 26, right: 26, top: 46, bottom: 30 })
         .justifyContent(FlexAlign.Center)
         .backgroundColor('#0B0E14')
       }
@@ -522,6 +561,9 @@ export struct AudioViewer {
     })
   }
 }
+
+
+
 
 
 
