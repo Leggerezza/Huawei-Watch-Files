@@ -2,6 +2,7 @@ import { common, wantAgent } from '@kit.AbilityKit';
 import { backgroundTaskManager } from '@kit.BackgroundTasksKit';
 import { acquireScreen, releaseScreen } from '../services/ScreenKeeper';
 import { AudioPlayer, fmtClock } from '../services/AudioPlayer';
+import { Lyrics, loadLyrics } from '../services/Lrc';
 import { audio } from '@kit.AudioKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { BusinessError } from '@kit.BasicServicesKit';
@@ -35,6 +36,9 @@ export struct AudioViewer {
   @State error: string = '';
   /** system media volume, shown because a muted stream looks like a broken player */
   @State sysVolume: number = -1;
+  /** Swipe right-to-left shows the lyric screen; it is a view, not a route. */
+  @State showLyrics: boolean = false;
+  @State lyrics: Lyrics = new Lyrics();
   private player: AudioPlayer = new AudioPlayer();
   private crownAccum: number = 0;
   private bgTask: boolean = false;
@@ -43,6 +47,9 @@ export struct AudioViewer {
   aboutToAppear(): void {
     const ctx: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
     acquireScreen(ctx);
+    // Lyrics are paired by name with the track, independently of how they got
+    // here: song.mp3 + song.lrc, uploaded in either order.
+    this.lyrics = loadLyrics(this.realPath);
     this.player.onState = (state: string) => {
       this.state = state;
       if (state === 'prepared' || state === 'playing') {
@@ -184,6 +191,23 @@ export struct AudioViewer {
     }
   }
 
+  /** The line being sung now, or a placeholder when there are no lyrics. */
+  private currentLyric(): string {
+    if (!this.lyrics.ok) {
+      return this.lyrics.path.length > 0 ? '歌词为空' : '没有歌词文件';
+    }
+    const i: number = this.lyrics.indexAt(this.positionMs);
+    return i < 0 ? this.lyrics.lines[0].text : this.lyrics.lines[i].text;
+  }
+
+  private nextLyric(): string {
+    if (!this.lyrics.ok) {
+      return this.lyrics.path.length > 0 ? this.lyrics.path : '放一个同名 .lrc 就会显示';
+    }
+    const i: number = this.lyrics.indexAt(this.positionMs);
+    const n: number = i + 1;
+    return n < this.lyrics.lines.length ? this.lyrics.lines[n].text : '';
+  }
   @Builder
   roundButton(label: string, size: number, fontSize: number, bg: string, fg: string, action: () => void) {
     Text(label)
@@ -229,8 +253,17 @@ export struct AudioViewer {
             .backgroundColor('#4ADE80')
             .borderRadius(3)
         }
-        .width('82%')
-        .height(5)
+        .width(135)
+        .height(12)
+        .onClick((event: ClickEvent) => {
+          // Tap anywhere on the bar to seek: the progress display is also the
+          // scrubber, so there is one place to look and one place to touch.
+          if (this.durationMs <= 0) {
+            return;
+          }
+          const ratio: number = Math.min(1, Math.max(0, event.x / 135));
+          this.player.seekMs(Math.round(ratio * this.durationMs));
+        })
 
         Text(`${fmtClock(this.positionMs)} / ${fmtClock(this.durationMs)}`)
           .fontSize(10)
@@ -303,6 +336,37 @@ export struct AudioViewer {
       .height(165)
       .justifyContent(FlexAlign.Center)
 
+      // --- lyric screen: same square, reached by swiping right-to-left ---
+      if (this.showLyrics) {
+        Column({ space: 8 }) {
+          Text('歌词')
+            .fontSize(9)
+            .fontColor('#93C5FD')
+          Text(this.currentLyric())
+            .fontSize(13)
+            .fontColor('#FFFFFF')
+            .textAlign(TextAlign.Center)
+            .maxLines(3)
+            .width('100%')
+          Text(this.nextLyric())
+            .fontSize(10)
+            .fontColor('#9CA3AF')
+            .textAlign(TextAlign.Center)
+            .maxLines(2)
+            .width('100%')
+          Text(`${fmtClock(this.positionMs)} / ${fmtClock(this.durationMs)}`)
+            .fontSize(9)
+            .fontColor('#6B7280')
+          Text('右滑返回播放界面')
+            .fontSize(8)
+            .fontColor('#4B5563')
+        }
+        .width(165)
+        .height(165)
+        .justifyContent(FlexAlign.Center)
+        .backgroundColor('#0B0E14')
+      }
+
       // --- ears: back on top, track counter at the bottom ---
       Column() {
         this.roundButton('‹', 40, 24, '#1B2130', '#FFFFFF', () => {
@@ -331,6 +395,16 @@ export struct AudioViewer {
     .width('100%')
     .height('100%')
     .backgroundColor('#0B0E14')
+    .gesture(
+      PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 20 })
+        .onActionEnd((event: GestureEvent) => {
+          if (event.offsetX < -24) {
+            this.showLyrics = true;
+          } else if (event.offsetX > 24) {
+            this.showLyrics = false;
+          }
+        })
+    )
     .id('audio-root')
     .focusable(true)
     .defaultFocus(true)
@@ -340,6 +414,10 @@ export struct AudioViewer {
     })
   }
 }
+
+
+
+
 
 
 

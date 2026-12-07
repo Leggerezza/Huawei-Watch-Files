@@ -17,7 +17,7 @@ const MAX_BYTES: number = 2 * 1024 * 1024;
 const CHUNK: number = 64 * 1024;
 // The inscribed square is 330 px (165 vp) on a 466 px circle. Everything the
 // reader needs is here: the text owns this square, chrome lives in the ears.
-const BODY_VP: number = 150;
+const BODY_VP: number = 156;
 
 /**
  * Plain-text reader.
@@ -443,14 +443,17 @@ export struct TextReader {
         PanGesture({ fingers: 1, distance: 16 })
           .onActionEnd((event: GestureEvent) => {
             if (event.offsetY < -28) {
+              this.tick();
               this.turn(1);
             } else if (event.offsetY > 28) {
+              this.tick();
               this.turn(-1);
             }
           })
       )
       .onClick((event: ClickEvent) => {
         if (this.menuOpen) {
+          this.tick();
           this.menuOpen = false;
           return;
         }
@@ -461,6 +464,7 @@ export struct TextReader {
         } else {
           // Centre tap opens the menu: swipes turn pages and the crown scrolls,
           // so the tap is the only free gesture left.
+          this.tick();
           this.menuOpen = true;
         }
       })
@@ -589,6 +593,7 @@ export struct TextReader {
     })
   }
 }
+
 
 
 

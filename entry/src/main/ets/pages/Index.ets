@@ -720,11 +720,11 @@ struct Index {
   tabItem(index: number, label: string) {
     Column() {
       Text(label)
-        .fontSize(this.tab === index ? 8.5 : 8)
+        .fontSize(this.tab === index ? 7.5 : 7)
         .fontWeight(this.tab === index ? FontWeight.Bold : FontWeight.Normal)
         .fontColor(this.tab === index ? '#FFFFFF' : '#6B7280')
     }
-    .width('25%')
+    .width('20%')
     .height('100%')
     .justifyContent(FlexAlign.Center)
     .onClick(() => {
@@ -1033,25 +1033,6 @@ struct Index {
       Text(this.httpPort > 0 ? `访问码 ${this.httpCode}` : ' ')
         .fontSize(9)
         .fontColor('#FDE68A')
-      // The watch only grants the audioPlayback continuous task, so a silent
-      // loop is the one way to survive being backgrounded.
-      Text(this.keepAlive ? '后台保活：开（静音播放）' : '后台保活：关（点此开启）')
-        .fontSize(9)
-        .fontColor(this.keepAlive ? '#4ADE80' : '#6B7280')
-        .onClick(() => {
-          this.toggleKeepAlive();
-        })
-      // FTP is plaintext and therefore opt-in; tapping asks for confirmation.
-      Text(this.ftpRunning ? `ftp://${this.ip}:${this.ftpPort}` : 'FTP 未开启（点此开启）')
-        .fontSize(9)
-        .fontColor(this.ftpRunning ? '#FCA5A5' : '#6B7280')
-        .onClick(() => {
-          if (this.ftpRunning) {
-            this.disableFtp();
-          } else {
-            this.confirmFtp();
-          }
-        })
       Button(this.running ? '停止' : '启动')
         .width('56%')
         .height(26)
@@ -1064,23 +1045,79 @@ struct Index {
       Text(this.clients > 0 ? `连接 ${this.clients}` : '手机连上面地址')
         .fontSize(8)
         .fontColor('#9CA3AF')
-      Column({ space: 0 }) {
-        ForEach(this.logLines, (line: string) => {
-          Text(line)
-            .fontSize(6)
-            .fontColor('#6B7280')
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .width('100%')
-        }, (line: string, index: number) => `${index}-${line}`)
-      }
-      .width('100%')
-      .alignItems(HorizontalAlign.Start)
+      // Everything that is a setting (FTP, keep-alive, logs) lives on its own
+      // page: this one is only the state of the transfer service.
+      Text('设置 ›')
+        .fontSize(9)
+        .fontColor('#93C5FD')
+        .margin({ top: 2 })
+        .onClick(() => {
+          this.switchTab(4);
+        })
     }
     .width('100%')
     .layoutWeight(1)
     .justifyContent(FlexAlign.Center)
     .padding({ left: 6, right: 6 })
+  }
+
+  @Builder
+  settingsPane() {
+    Column({ space: 4 }) {
+      Text('设置')
+        .fontSize(11)
+        .fontWeight(FontWeight.Bold)
+        .fontColor('#FFFFFF')
+      // The watch only grants the audioPlayback continuous task, so a silent
+      // loop is the one way to survive being backgrounded.
+      Text(this.keepAlive ? '后台保活：开（静音播放）' : '后台保活：关')
+        .fontSize(10)
+        .fontColor(this.keepAlive ? '#4ADE80' : '#9CA3AF')
+        .onClick(() => {
+          this.toggleKeepAlive();
+        })
+      // FTP is plaintext and therefore opt-in; tapping asks for confirmation.
+      Text(this.ftpRunning ? `FTP：开 ${this.ftpPort}` : 'FTP：关')
+        .fontSize(10)
+        .fontColor(this.ftpRunning ? '#FCA5A5' : '#9CA3AF')
+        .onClick(() => {
+          if (this.ftpRunning) {
+            this.disableFtp();
+          } else {
+            this.confirmFtp();
+          }
+        })
+      Text(`日志（${this.logLines.length}）`)
+        .fontSize(9)
+        .fontColor('#93C5FD')
+        .margin({ top: 2 })
+      Scroll() {
+        Column({ space: 0 }) {
+          ForEach(this.logLines, (line: string) => {
+            Text(line)
+              .fontSize(7)
+              .fontColor('#6B7280')
+              .maxLines(2)
+              .width('100%')
+          }, (line: string, index: number) => `${index}-${line}`)
+        }
+        .width('100%')
+        .alignItems(HorizontalAlign.Start)
+      }
+      .height(64)
+      .width('100%')
+      .scrollBar(BarState.Off)
+      Text('清空日志')
+        .fontSize(9)
+        .fontColor('#FCA5A5')
+        .onClick(() => {
+          this.logLines = [];
+        })
+    }
+    .width('100%')
+    .layoutWeight(1)
+    .justifyContent(FlexAlign.Center)
+    .padding({ left: 8, right: 8 })
   }
 
   @Builder
@@ -1295,6 +1332,8 @@ struct Index {
       Column() {
         if (this.tab === 3) {
           this.transportPane()
+        } else if (this.tab === 4) {
+          this.settingsPane()
         } else {
           this.filesPane()
         }
@@ -1303,8 +1342,9 @@ struct Index {
           this.tabItem(1, '目录')
           this.tabItem(2, '最近')
           this.tabItem(3, '服务')
+          this.tabItem(4, '设置')
         }
-        .width(160)
+        .width(176)
         .height(TAB_VP)
         .backgroundColor('#15192280')
         .borderRadius(TAB_VP / 2)
@@ -1434,6 +1474,9 @@ class FileDataPlaceholder implements IDataSource {
   unregisterDataChangeListener(listener: DataChangeListener): void {
   }
 }
+
+
+
 
 
 
