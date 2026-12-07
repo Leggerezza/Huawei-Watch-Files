@@ -295,11 +295,16 @@ export struct AudioViewer {
           .fontSize(22)
         Text(this.state === 'playing' ? '播放中' : (this.state === 'paused' ? '已暂停' :
           (this.state === 'completed' ? '已结束' : (this.state === 'error' ? '无法播放' : '准备中'))))
-          .fontSize(11)
-          .fontColor('#4ADE80')
+          .fontSize(14)
+          .fontColor('#99FFFFFF')
         Text(this.name)
-          .fontSize(9)
-          .fontColor('#9CA3AF')
+          .fontSize(20)
+          .fontWeight(FontWeight.Bold)
+          .fontColor('#FFFFFF')
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.MARQUEE })
+          .width('100%')
+          .textAlign(TextAlign.Center)
           .onClick(() => {
             this.showMenu = true;
           })
@@ -553,6 +558,8 @@ export struct AudioViewer {
     })
   }
 }
+
+
 
 
 

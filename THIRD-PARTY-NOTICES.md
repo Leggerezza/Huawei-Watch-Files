@@ -1,5 +1,36 @@
 # Third-party notices
 
+## HarmonyOS_Samples/MusicHome (design reference)
+
+No source file was copied into this project. The watch list and player were
+re-implemented after reading the sample, using its published design tokens and
+component usage as the specification:
+
+- `products/watch/src/main/ets/pages/Index.ets` - ArcSwiper + ArcDotIndicator shell
+- `features/playlist/src/main/ets/view/SongQueueListPage.ets` - ArcList/ArcListItem
+  capsule rows (90% width, `borderRadius('100%')`, vertical padding 10vp,
+  horizontal 12, `space(LengthMetrics.vp(8))`, scrollBar off, focusable +
+  defaultFocus + focusOnTouch)
+- `features/playlist/src/main/resources/base/element/float.json` - 22fp header,
+  16fp song title, 14fp singer, 48vp cover, 4vp list horizontal padding
+- `features/playlist/src/main/resources/base/element/color.json` - page background
+  `#000000`, capsule `#262626`, primary text `#FFFFFF`, secondary `#999999`
+- `features/player/src/main/ets/view/ControlAreaComponent.ets` - progress Slider
+  with a 1vp transparent block, selected `#DBFFFFFF`, track `#33FFFFFF`, height 16vp
+- `features/player/src/main/resources/base/element/float.json` and `color.json` -
+  20vp play title, 14fp secondary line, `#99FFFFFF` secondary text
+
+License: Apache License 2.0. Copyright (c) 2026 Huawei Device Co., Ltd.
+<https://gitcode.com/HarmonyOS_Samples/MusicHome>
+
+## Explore-In-HMOS/music-player
+
+Cloned for comparison during the investigation; nothing from it is used in the
+build. Kept here for provenance of the research only.
+
+License: see the repository's LICENSE file.
+<https://github.com/Explore-In-HMOS/music-player>
+
 ## @noble/ciphers 2.4.0
 
 Bundled (with @noble/hashes) into `entry/src/main/resources/rawfile/noble.js`,
