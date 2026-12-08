@@ -129,6 +129,9 @@ struct Index {
   @State playMode: number = 0;
   /** 列表 / 网格：缩略图墙只在文件夹里有意义。 */
   @State gridMode: boolean = false;
+  /** Multi-select: long-press a row to start, tap to toggle. */
+  @State selecting: boolean = false;
+  @State selectedPaths: string[] = [];
   /** Lazy source for the grid; the row list keeps ForEach for now. */
   private fileSource: FileDataSource = new FileDataSource();
   @State imageIndex: number = 0;
@@ -137,7 +140,6 @@ struct Index {
   @State openSize: number = 0;
   // overlays
   @State detailPath: string = '';
-  @State detailIndex: number = -1;
   @State inputMode: string = '';
   @State inputValue: string = '';
   @State inputTarget: string = '';
@@ -451,14 +453,6 @@ struct Index {
     }
   }
 
-  private itemAt(index: number): FileItem | null {
-    const vm: FileListView | null = this.vm;
-    if (vm === null) {
-      return null;
-    }
-    return index >= 0 && index < this.items.length ? this.items[index] : null;
-  }
-
   private async onRowTap(item: FileItem): Promise<void> {
     const vm: FileListView | null = this.vm;
     if (vm === null) {
@@ -717,17 +711,23 @@ struct Index {
     this.openCurrentAudio();
   }
 
-  private showDetail(index: number): void {
-    const item: FileItem | null = this.itemAt(index);
-    if (item === null) {
-      return;
-    }
-    this.detailIndex = index;
-    this.detailPath = item.path;
-  }
-
+  /**
+   * The file the detail sheet acts on.
+   *
+   * Resolved by path, not by index: after the list moved to ArcList the sheet is
+   * opened with `detailPath = item.path`, and the old index was never set - so the
+   * sheet used to act on the wrong row (or on null) instead of the tapped file.
+   */
   private currentDetail(): FileItem | null {
-    return this.itemAt(this.detailIndex);
+    if (this.detailPath.length === 0) {
+      return null;
+    }
+    for (let i = 0; i < this.items.length; i++) {
+      if (this.items[i].path === this.detailPath) {
+        return this.items[i];
+      }
+    }
+    return null;
   }
 
   private refreshList(): void {
@@ -739,6 +739,80 @@ struct Index {
     vm.refresh();
   }
 
+  // ------------------------------------------------------------- multi-select
+
+  private isSelected(path: string): boolean {
+    return this.selectedPaths.indexOf(path) >= 0;
+  }
+
+  private toggleSelect(path: string): void {
+    const at: number = this.selectedPaths.indexOf(path);
+    if (at >= 0) {
+      this.selectedPaths.splice(at, 1);
+    } else {
+      this.selectedPaths.push(path);
+    }
+    if (this.selectedPaths.length === 0) {
+      this.selecting = false;
+    }
+  }
+
+  private startSelecting(path: string): void {
+    this.selecting = true;
+    this.detailPath = '';
+    if (!this.isSelected(path)) {
+      this.selectedPaths.push(path);
+    }
+  }
+
+  private cancelSelecting(): void {
+    this.selecting = false;
+    this.selectedPaths = [];
+  }
+
+  /** Confirms, then removes every selected path in one go. */
+  private confirmDeleteSelected(): void {
+    if (this.selectedPaths.length === 0) {
+      return;
+    }
+    const count: number = this.selectedPaths.length;
+    AlertDialog.show({
+      title: '删除所选',
+      message: `将删除 ${count} 项，此操作不可撤销`,
+      primaryButton: {
+        value: '取消',
+        action: () => {
+        }
+      },
+      secondaryButton: {
+        value: '删除',
+        fontColor: '#FCA5A5',
+        action: () => {
+          this.doDeleteSelected();
+        }
+      }
+    });
+  }
+
+  private async doDeleteSelected(): Promise<void> {
+    const store: FsStore | null = this.store;
+    if (store === null) {
+      return;
+    }
+    let failed: number = 0;
+    for (let i = 0; i < this.selectedPaths.length; i++) {
+      if (!store.removeTree(store.real(this.selectedPaths[i]))) {
+        failed += 1;
+      }
+    }
+    const removed: number = this.selectedPaths.length - failed;
+    this.cancelSelecting();
+    this.refreshList();
+    promptAction.showToast({
+      message: failed === 0 ? `已删除 ${removed} 项` : `已删除 ${removed} 项，${failed} 项失败`,
+      duration: 1800
+    });
+  }
   private async doDelete(item: FileItem): Promise<void> {
     const store: FsStore | null = this.store;
     if (store === null) {
@@ -850,116 +924,80 @@ struct Index {
           .fontSize(10)
           .width(18)
       }
-      Text(shortName(this.title, 12))
-        .fontSize(13)
-        .fontWeight(FontWeight.Medium)
-        .fontColor('#E5E7EB')
-        .layoutWeight(1)
-        .textAlign(TextAlign.Center)
-        .maxLines(1)
-      if (this.canGoUp || this.filter.length > 0) {
-        Text(this.gridMode ? '☰' : '▦')
+      if (this.selecting) {
+        Text(`已选 ${this.selectedPaths.length}`)
           .fontSize(13)
-          .fontColor('#93C5FD')
-          .width(22)
+          .fontWeight(FontWeight.Medium)
+          .fontColor('#FDE68A')
+          .layoutWeight(1)
           .textAlign(TextAlign.Center)
-          .onClick(() => {
-            this.gridMode = !this.gridMode;
-          })
+          .maxLines(1)
+      } else {
+        Text(shortName(this.title, 12))
+          .fontSize(13)
+          .fontWeight(FontWeight.Medium)
+          .fontColor('#E5E7EB')
+          .layoutWeight(1)
+          .textAlign(TextAlign.Center)
+          .maxLines(1)
       }
-      if (this.tab === 1) {
-        Text('+')
-          .fontSize(13)
-          .fontColor('#93C5FD')
-          .width(22)
+      if (this.selecting) {
+        Text('删除')
+          .fontSize(11)
+          .fontColor('#FCA5A5')
+          .width(32)
           .textAlign(TextAlign.Center)
           .onClick(() => {
-            this.inputMode = 'mkdir';
-            this.inputValue = '';
-            this.inputTarget = '';
+            this.confirmDeleteSelected();
+          })
+        Text('取消')
+          .fontSize(11)
+          .fontColor('#93C5FD')
+          .width(32)
+          .textAlign(TextAlign.Center)
+          .onClick(() => {
+            this.cancelSelecting();
           })
       } else {
-        Text(this.vm === null ? '' : this.vm.sortLabel())
-          .fontSize(9)
-          .fontColor('#93C5FD')
-          .width(30)
-          .textAlign(TextAlign.End)
-          .onClick(() => {
-            const vm: FileListView | null = this.vm;
-            if (vm !== null) {
-              vm.cycleSort();
-            }
-          })
+        if (this.canGoUp || this.filter.length > 0) {
+          Text(this.gridMode ? '☰' : '▦')
+            .fontSize(13)
+            .fontColor('#93C5FD')
+            .width(22)
+            .textAlign(TextAlign.Center)
+            .onClick(() => {
+              this.gridMode = !this.gridMode;
+            })
+        }
+        if (this.tab === 1) {
+          Text('+')
+            .fontSize(13)
+            .fontColor('#93C5FD')
+            .width(22)
+            .textAlign(TextAlign.Center)
+            .onClick(() => {
+              this.inputMode = 'mkdir';
+              this.inputValue = '';
+              this.inputTarget = '';
+            })
+        } else {
+          Text(this.vm === null ? '' : this.vm.sortLabel())
+            .fontSize(9)
+            .fontColor('#93C5FD')
+            .width(30)
+            .textAlign(TextAlign.End)
+            .onClick(() => {
+              const vm: FileListView | null = this.vm;
+              if (vm !== null) {
+                vm.cycleSort();
+              }
+            })
+        }
       }
     }
     .width('100%')
     .height(HEADER_VP)
     .padding({ left: SIDE_PAD_VP, right: SIDE_PAD_VP })
-  }
-
-  @Builder
-  fileRow(item: FileItem, index: number) {
-    Row({ space: 4 }) {
-      Thumb({
-        realPath: this.store === null ? '' : this.store.real(item.path),
-        isImage: !item.isDir && item.kind === MediaKind.IMAGE,
-        icon: iconOf(item)
-      })
-      Column({ space: 0 }) {
-        Text(shortName(item.name, 11))
-          .fontSize(9)
-          .fontColor('#E5E7EB')
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .width('100%')
-        Text(item.isDir ? '目录' : fmtSize(item.size))
-          .fontSize(6.5)
-          .fontColor('#6B7280')
-          .width('100%')
-      }
-      .layoutWeight(1)
-      .alignItems(HorizontalAlign.Start)
-    }
-    .width('100%')
-    .height(ROW_VP)
-    .padding({ left: ROW_PAD_VP, right: ROW_PAD_VP })
-    .onClick(() => {
-      this.onRowTap(item);
-    })
-    .gesture(
-      LongPressGesture({ repeat: false })
-        .onAction(() => {
-          this.showDetail(index);
-        })
-    )
-  }
-
-  @Builder
-  bucketRow(stat: BucketStat) {
-    Row({ space: 4 }) {
-      Text(bucketIcon(stat.name))
-        .fontSize(10)
-        .width(14)
-        .textAlign(TextAlign.Center)
-      Text(stat.name)
-        .fontSize(9)
-        .fontColor('#E5E7EB')
-        .layoutWeight(1)
-        .maxLines(1)
-      Text(stat.count > 0 ? `${stat.count} · ${fmtSize(stat.bytes)}` : '空')
-        .fontSize(7)
-        .fontColor('#6B7280')
-    }
-    .width('100%')
-    .height(ROW_VP)
-    .padding({ left: ROW_PAD_VP, right: ROW_PAD_VP })
-    .onClick(async () => {
-      const vm: FileListView | null = this.vm;
-      if (vm !== null) {
-        this.title = stat.name;
-        await vm.openBucket(stat.name);
-      }
-    })
   }
 
   @Builder
@@ -1064,14 +1102,24 @@ struct Index {
           .backgroundColor('#1B1F27')
           .borderRadius(10)
           .onClick(() => {
-            this.onRowTap(item);
+            if (this.selecting) {
+              this.toggleSelect(item.path);
+            } else {
+              this.onRowTap(item);
+            }
           })
           .gesture(
             LongPressGesture({ repeat: false })
               .onAction(() => {
-                this.detailPath = item.path;
+                if (this.selecting) {
+                  this.cancelSelecting();
+                } else {
+                  this.startSelecting(item.path);
+                }
               })
           )
+          .borderWidth(this.selecting && this.isSelected(item.path) ? 2 : 0)
+          .borderColor('#4ADE80')
         }
       }, (item: FileItem) => item.path)
     }
@@ -1123,17 +1171,33 @@ struct Index {
       }
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
+      // A selection marker on the right, so the row says whether it is included.
+      if (this.selecting) {
+        Text(this.isSelected(item.path) ? '✓' : '○')
+          .fontSize(16)
+          .fontColor(this.isSelected(item.path) ? '#4ADE80' : '#4B5563')
+          .width(22)
+          .textAlign(TextAlign.Center)
+      }
     }
     .padding({ top: 10, bottom: 10, left: 12, right: 12 })
-    .backgroundColor('#262626')
+    .backgroundColor(this.selecting && this.isSelected(item.path) ? '#2F3A2F' : '#262626')
     .borderRadius('100%')
     .onClick(() => {
-      this.onRowTap(item);
+      if (this.selecting) {
+        this.toggleSelect(item.path);
+      } else {
+        this.onRowTap(item);
+      }
     })
     .gesture(
       LongPressGesture({ repeat: false })
         .onAction(() => {
-          this.detailPath = item.path;
+          if (this.selecting) {
+            this.cancelSelecting();
+          } else {
+            this.startSelecting(item.path);
+          }
         })
     )
   }
@@ -1153,6 +1217,17 @@ struct Index {
           this.inputMode = 'rename';
           this.inputValue = item.name;
           this.inputTarget = item.path;
+        })
+      Text('更多')
+        .fontSize(12)
+        .fontColor('#FFFFFF')
+        .width(46)
+        .height(40)
+        .textAlign(TextAlign.Center)
+        .backgroundColor('#374151')
+        .borderRadius(20)
+        .onClick(() => {
+          this.detailPath = item.path;
         })
       Text('删除')
         .fontSize(12)
@@ -1211,88 +1286,6 @@ struct Index {
         })
     )
   }
-  @Builder
-  bucketPage(stat: BucketStat) {
-    Column({ space: 6 }) {
-      Text(bucketIcon(stat.name))
-        .fontSize(38)
-      Text(stat.name)
-        .fontSize(18)
-        .fontWeight(FontWeight.Medium)
-        .fontColor('#E5E7EB')
-      Text(stat.count > 0 ? `${stat.count} 项 · ${fmtSize(stat.bytes)}` : '空')
-        .fontSize(11)
-        .fontColor('#93C5FD')
-      // A real button: taps on the page body are unreliable inside a Swiper.
-      Text('打开')
-        .fontSize(11)
-        .fontColor('#FFFFFF')
-        .width(64)
-        .height(28)
-        .textAlign(TextAlign.Center)
-        .backgroundColor('#1D4ED8')
-        .borderRadius(14)
-        .margin({ top: 4 })
-        .onClick(async () => {
-          await this.openBucketAt(stat.name);
-        })
-    }
-    .width('100%')
-    .height('100%')
-    .justifyContent(FlexAlign.Center)
-    .onClick(async () => {
-      await this.openBucketAt(stat.name);
-    })
-  }
-
-  /** One file per page. */
-  @Builder
-  filePage(item: FileItem, index: number) {
-    Column({ space: 6 }) {
-      Thumb({
-        realPath: this.store === null ? '' : this.store.real(item.path),
-        isImage: !item.isDir && item.kind === MediaKind.IMAGE,
-        icon: iconOf(item),
-        thumbSize: 46
-      })
-      Text(item.name)
-        .fontSize(15)
-        .fontColor('#E5E7EB')
-        .textAlign(TextAlign.Center)
-        .maxLines(2)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .width('90%')
-      Text(item.isDir ? '目录' : fmtSize(item.size))
-        .fontSize(10)
-        .fontColor('#93C5FD')
-      // Same reason as the bucket page: the button is the reliable target.
-      Text(item.isDir ? '进入' : '打开')
-        .fontSize(11)
-        .fontColor('#FFFFFF')
-        .width(64)
-        .height(28)
-        .textAlign(TextAlign.Center)
-        .backgroundColor('#1D4ED8')
-        .borderRadius(14)
-        .margin({ top: 4 })
-        .onClick(() => {
-          this.onRowTap(item);
-        })
-    }
-    .width('100%')
-    .height('100%')
-    .justifyContent(FlexAlign.Center)
-    .onClick(() => {
-      this.onRowTap(item);
-    })
-    .gesture(
-      LongPressGesture({ repeat: false })
-        .onAction(() => {
-          this.showDetail(index);
-        })
-    )
-  }
-
   @Builder
   transportPane() {
     Column({ space: 3 }) {
@@ -1771,6 +1764,11 @@ class FileDataPlaceholder implements IDataSource {
   unregisterDataChangeListener(listener: DataChangeListener): void {
   }
 }
+
+
+
+
+
 
 
 
