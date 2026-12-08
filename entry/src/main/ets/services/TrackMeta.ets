@@ -3,6 +3,7 @@ import { image } from '@kit.ImageKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import { Id3Picture, findId3Picture } from './Id3Cover';
 
 /**
  * Track metadata, read from the file itself rather than from its name.
@@ -100,6 +101,43 @@ async function siblingCover(realPath: string): Promise<image.PixelMap | null> {
   return null;
 }
 
+/** Cover art carried inside an ID3v2 tag, if the file has one. */
+async function embeddedCover(realPath: string): Promise<image.PixelMap | null> {
+  const HEAD: number = 512 * 1024;
+  let file: fs.File | null = null;
+  try {
+    file = fs.openSync(realPath, fs.OpenMode.READ_ONLY);
+    const buf: ArrayBuffer = new ArrayBuffer(HEAD);
+    const n: number = fs.readSync(file.fd, buf, { offset: 0, length: HEAD });
+    if (n < 10) {
+      return null;
+    }
+    const bytes: Uint8Array = new Uint8Array(buf).slice(0, n);
+    const picture: Id3Picture | null = findId3Picture(bytes);
+    if (picture === null || picture.dataLength <= 0) {
+      return null;
+    }
+    // A copy: createImageSource borrows the buffer, and the file buffer is reused.
+    const data: Uint8Array = bytes.slice(picture.dataStart, picture.dataStart + picture.dataLength);
+    const source: image.ImageSource = image.createImageSource(data.buffer as ArrayBuffer);
+    const pixel: image.PixelMap = await source.createPixelMap({
+      desiredSize: { width: 96, height: 96 }
+    });
+    await source.release();
+    return pixel;
+  } catch (e) {
+    hilog.warn(0x0100, 'WatchMeta', 'embedded cover failed %{public}s', `${(e as Error).message}`);
+    return null;
+  } finally {
+    if (file !== null) {
+      try {
+        fs.closeSync(file);
+      } catch (e) {
+      }
+    }
+  }
+}
+
 /** Reads the tags of one audio file. Errors are swallowed: a track without tags still plays. */
 export async function readTrackMeta(realPath: string): Promise<TrackMeta> {
   const hit: TrackMeta | undefined = cache.get(realPath);
@@ -138,7 +176,14 @@ export async function readTrackMeta(realPath: string): Promise<TrackMeta> {
       }
     }
   }
-  meta.cover = await siblingCover(realPath);
+
+  // Sibling art wins (it is usually the album cover); the tag is the fallback.
+  let cover: image.PixelMap | null = await siblingCover(realPath);
+  if (cover === null) {
+    cover = await embeddedCover(realPath);
+  }
+  meta.cover = cover;
   remember(realPath, meta);
   return meta;
 }
+
