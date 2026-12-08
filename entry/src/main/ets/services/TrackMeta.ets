@@ -4,6 +4,7 @@ import { fileIo as fs } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { Id3Picture, findId3Picture } from './Id3Cover';
+import { Mp4Picture, findMp4Picture } from './Mp4Cover';
 
 /**
  * Track metadata, read from the file itself rather than from its name.
@@ -113,12 +114,28 @@ async function embeddedCover(realPath: string): Promise<image.PixelMap | null> {
       return null;
     }
     const bytes: Uint8Array = new Uint8Array(buf).slice(0, n);
-    const picture: Id3Picture | null = findId3Picture(bytes);
-    if (picture === null || picture.dataLength <= 0) {
+    const ext: string = realPath.substring(realPath.lastIndexOf('.') + 1).toLowerCase();
+    let start: number = 0;
+    let length: number = 0;
+    if (ext === 'm4a' || ext === 'm4b' || ext === 'mp4') {
+      // iTunes-style containers keep the art in an ilst/covr atom.
+      const mp4: Mp4Picture | null = findMp4Picture(bytes);
+      if (mp4 !== null) {
+        start = mp4.dataStart;
+        length = mp4.dataLength;
+      }
+    } else {
+      const id3: Id3Picture | null = findId3Picture(bytes);
+      if (id3 !== null) {
+        start = id3.dataStart;
+        length = id3.dataLength;
+      }
+    }
+    if (length <= 0) {
       return null;
     }
     // A copy: createImageSource borrows the buffer, and the file buffer is reused.
-    const data: Uint8Array = bytes.slice(picture.dataStart, picture.dataStart + picture.dataLength);
+    const data: Uint8Array = bytes.slice(start, start + length);
     const source: image.ImageSource = image.createImageSource(data.buffer as ArrayBuffer);
     const pixel: image.PixelMap = await source.createPixelMap({
       desiredSize: { width: 96, height: 96 }
@@ -186,4 +203,5 @@ export async function readTrackMeta(realPath: string): Promise<TrackMeta> {
   remember(realPath, meta);
   return meta;
 }
+
 
