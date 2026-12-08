@@ -113,8 +113,6 @@ struct Index {
   /** vm.path is not observable, so the header reads this instead. */
   @State canGoUp: boolean = false;
   /** index of the visible page, so a tap on the Swiper knows what it hit */
-  @State bucketPageIndex: number = 0;
-  @State filePageIndex: number = 0;
   @State filter: string = '';
   @State title: string = '分类';
   @State loading: boolean = false;
@@ -165,8 +163,6 @@ struct Index {
   private keeper: BackgroundKeeper = new BackgroundKeeper();
   @State keepAlive: boolean = false;
   private placeholder: FileDataPlaceholder = new FileDataPlaceholder();
-  private bucketScroller: ListScroller = new ListScroller();
-  private fileScroller: ListScroller = new ListScroller();
   private crownAccum: number = 0;
   private crownLockUntil: number = 0;
 
@@ -592,11 +588,6 @@ struct Index {
     this.openCurrentVideo();
   }
 
-  /** Height of one page: the pane between header and tab bar. */
-  private pageHeight(): number {
-    return 233 - TOP_PAD_VP - BOTTOM_PAD_VP - HEADER_VP - TAB_VP;
-  }
-
   /** One short vibration per wheel notch: the wheel is invisible, the tick is not. */
   private hapticTick(): void {
     // The platform's own detent preset: a bare 8 ms 'time' vibration is below
@@ -616,36 +607,22 @@ struct Index {
   }
 
   /**
-   * Haptic only. List is one of the components with built-in crown scrolling, so
-   * this listener must not move anything - it gives every notch a tick and lets
-   * the system scroll the list itself.
+   * Haptic only. ArcList scrolls itself under the crown (the official watch
+   * samples rely on that), so this listener must not move anything - it just
+   * gives every notch a tick, which is the part the user can actually feel.
    */
-  /**
-   * One page per notch. Rotating forward moves the list forward, which is the
-   * previous index in a top-to-bottom list; the lock is short enough that a
-   * continuous spin keeps stepping.
-   */
-  private crownStep(event: CrownEvent, scroller: ListScroller, index: number, total: number): void {
+  private crownHaptic(event: CrownEvent): void {
     if (event.degree === 0 || Date.now() < this.crownLockUntil) {
       return;
     }
-    this.crownAccum += event.degree;
+    this.crownAccum += Math.abs(event.degree);
     if (this.crownAccum >= 6) {
       this.crownAccum = 0;
-      this.crownLockUntil = Date.now() + 140;
+      this.crownLockUntil = Date.now() + 90;
       this.hapticTick();
-      if (index > 0) {
-        scroller.scrollToIndex(index - 1, true, ScrollAlign.START);
-      }
-    } else if (this.crownAccum <= -6) {
-      this.crownAccum = 0;
-      this.crownLockUntil = Date.now() + 140;
-      this.hapticTick();
-      if (index + 1 < total) {
-        scroller.scrollToIndex(index + 1, true, ScrollAlign.START);
-      }
     }
   }
+
   private isAudioExt(name: string): boolean {
     return AUDIO_EXTENSIONS.indexOf(extensionOf(name)) >= 0;
   }
@@ -1013,6 +990,9 @@ struct Index {
           .focusOnTouch(true)
           .defaultFocus(true)
           .padding({ left: 4, right: 4 })
+          .onDigitalCrown((event: CrownEvent) => {
+            this.crownHaptic(event);
+          })
         } else if (this.gridMode) {
           this.gridPane()
         } else {
@@ -1034,6 +1014,9 @@ struct Index {
           .focusOnTouch(true)
           .defaultFocus(true)
           .padding({ left: 4, right: 4 })
+          .onDigitalCrown((event: CrownEvent) => {
+            this.crownHaptic(event);
+          })
         }
       }
       .width('100%')
@@ -1788,6 +1771,7 @@ class FileDataPlaceholder implements IDataSource {
   unregisterDataChangeListener(listener: DataChangeListener): void {
   }
 }
+
 
 
 
