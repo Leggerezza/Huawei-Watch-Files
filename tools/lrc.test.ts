@@ -83,4 +83,6 @@ console.log('== real file shape ==');
 }
 
 console.log(`\n${failures === 0 ? 'ALL PASS' : failures + ' FAILED'}`);
-process.exit(failures === 0 ? 0 : 1);
+// exitCode instead of exit(): process.exit() trips a libuv assert on Node 24/Win
+process.exitCode = failures === 0 ? 0 : 1;
+

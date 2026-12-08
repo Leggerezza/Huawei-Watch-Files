@@ -15,9 +15,10 @@ New-Item -ItemType Directory -Force -Path $out | Out-Null
 Copy-Item (Join-Path $root 'entry\src\main\ets\services\PlaybackQueue.ets') (Join-Path $out 'PlaybackQueue.ts') -Force
 Copy-Item (Join-Path $root 'entry\src\main\ets\services\LrcParse.ets') (Join-Path $out 'LrcParse.ts') -Force
 Copy-Item (Join-Path $root 'entry\src\main\ets\services\Metadata.ets') (Join-Path $out 'Metadata.ts') -Force
+Copy-Item (Join-Path $root 'entry\src\main\ets\services\Paginator.ets') (Join-Path $out 'Paginator.ts') -Force
 
 $failed = 0
-foreach ($test in @('tools\queue.test.ts', 'tools\lrc.test.ts', 'tools\metadata.test.ts')) {
+foreach ($test in @('tools\queue.test.ts', 'tools\lrc.test.ts', 'tools\metadata.test.ts', 'tools\paginator.test.ts')) {
     Write-Output "---- $test"
     & $node --experimental-transform-types (Join-Path $root $test)
     if ($LASTEXITCODE -ne 0) { $failed += 1 }
@@ -27,4 +28,5 @@ if ($failed -gt 0) {
     exit 1
 }
 Write-Output 'LOGIC TESTS: all suites passed'
+
 

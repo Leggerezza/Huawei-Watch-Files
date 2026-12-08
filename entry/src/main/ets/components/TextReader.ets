@@ -6,12 +6,9 @@ import { ReadingState, loadReading, saveReading } from '../services/ReadingProgr
 import { vibrator } from '@kit.SensorServiceKit';
 import { EpubBook, loadEpub } from '../services/Epub';
 import { TextCache } from '../services/MediaCache';
+import { PageLayout, PageSlice, layoutPage, progressFor } from '../services/Paginator';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 
-class PageSlice {
-  text: string = '';
-  next: number = 0;
-}
 
 const MAX_BYTES: number = 2 * 1024 * 1024;
 const CHUNK: number = 64 * 1024;
@@ -236,67 +233,20 @@ export struct TextReader {
     this.renderFrom(start);
   }
 
-  /** How many "column units" a character occupies: CJK 1, Latin ~0.68. */
-  private unitsOf(ch: string): number {
-    const code: number = ch.charCodeAt(0);
-    if (code >= 0x2E80) {
-      return 1;
-    }
-    if (ch === ' ') {
-      return 0.35;
-    }
-    return 0.68;
+  /** Pagination lives in services/Paginator so it can be tested off-device. */
+  private layout(): PageLayout {
+    const layout: PageLayout = new PageLayout();
+    layout.bodyVp = BODY_VP;
+    layout.sidePad = this.sidePad;
+    layout.fontSize = this.fontSize;
+    layout.lineGap = this.lineGap;
+    return layout;
   }
 
-  /**
-   * Lays out one page starting at `start`, inside BODY_VP square.
-   *
-   * Walks the text counting column units rather than characters, because a CJK
-   * glyph is nearly 1.5 times as wide as a Latin one. Backs up to the last
-   * newline when one is close enough so a line is rarely cut.
-   */
   private layoutPage(start: number): PageSlice {
-    const out: PageSlice = new PageSlice();
-    const usable: number = BODY_VP - 8 - this.sidePad * 2;
-    const perLineUnits: number = Math.max(4, usable / this.fontSize);
-    const lineHeight: number = this.fontSize * this.lineGap;
-    const maxLines: number = Math.max(1, Math.floor((BODY_VP - 8) / lineHeight));
-    let units: number = 0;
-    let lines: number = 1;
-    let i: number = start;
-    let lastBreak: number = start;
-    while (i < this.content.length) {
-      const ch: string = this.content.charAt(i);
-      if (ch === '\n') {
-        lines += 1;
-        units = 0;
-        i += 1;
-        lastBreak = i;
-        if (lines > maxLines) {
-          break;
-        }
-        continue;
-      }
-      const u: number = this.unitsOf(ch);
-      if (units + u > perLineUnits) {
-        lines += 1;
-        units = 0;
-        lastBreak = i;
-        if (lines > maxLines) {
-          break;
-        }
-      }
-      units += u;
-      i += 1;
-    }
-    let end: number = i;
-    if (end < this.content.length && lastBreak > start + (end - start) * 0.6) {
-      end = lastBreak;
-    }
-    out.text = this.content.substring(start, end);
-    out.next = end;
-    return out;
+    return layoutPage(this.content, start, this.layout());
   }
+
 
   private renderFrom(start: number): void {
     const slice: PageSlice = this.layoutPage(start);
@@ -305,13 +255,7 @@ export struct TextReader {
     this.nextStart = slice.next;
     // Progress is the end of this page, not its start: measuring from the start
     // meant the final page reported 99% and 100% could never appear.
-    if (this.content.length === 0) {
-      this.progress = 0;
-    } else if (slice.next >= this.content.length) {
-      this.progress = 100;
-    } else {
-      this.progress = Math.max(1, Math.min(99, Math.floor((slice.next * 100) / this.content.length)));
-    }
+    this.progress = progressFor(this.content.length, slice.next);
     this.scheduleSave();
   }
 
@@ -596,6 +540,7 @@ export struct TextReader {
     })
   }
 }
+
 
 
 
