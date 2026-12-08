@@ -132,6 +132,8 @@ struct Index {
   /** Multi-select: long-press a row to start, tap to toggle. */
   @State selecting: boolean = false;
   @State selectedPaths: string[] = [];
+  /** Which listing the current selection belongs to; a change cancels it. */
+  private lastListKey: string = '';
   /** Lazy source for the grid; the row list keeps ForEach for now. */
   private fileSource: FileDataSource = new FileDataSource();
   @State imageIndex: number = 0;
@@ -204,6 +206,14 @@ struct Index {
     const vm: FileListView = new FileListView(store);
     vm.onChange = () => {
       this.tick = this.tick + 1;
+      // A selection belongs to one listing: entering another folder (or another
+      // tab) must not leave marks pointing at paths that are no longer on screen,
+      // because 删除 would then act on files the user can no longer see.
+      const here: string = `${vm.kind}:${vm.path}:${vm.filter}`;
+      if (this.selecting && here !== this.lastListKey) {
+        this.cancelSelecting();
+      }
+      this.lastListKey = here;
       // Rows carry TransitionEffect.OPACITY, so the diff animates instead of
       // snapping: a deleted file fades out and the rest close the gap.
       this.getUIContext().animateTo({ duration: 180, curve: Curve.EaseOut }, () => {
@@ -1764,6 +1774,7 @@ class FileDataPlaceholder implements IDataSource {
   unregisterDataChangeListener(listener: DataChangeListener): void {
   }
 }
+
 
 
 
