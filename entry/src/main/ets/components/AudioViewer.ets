@@ -61,6 +61,8 @@ export struct AudioViewer {
   private sleepTimer: number = -1;
   private lastLine: number = -1;
   private session: AvSessionBridge = new AvSessionBridge();
+  /** Reset on every successful open; bounds the error auto-skip. */
+  private skipGuard: number = 0;
   private player: AudioPlayer = new AudioPlayer();
   private crownAccum: number = 0;
   private bgTask: boolean = false;
@@ -91,6 +93,8 @@ export struct AudioViewer {
     this.player.onState = (state: string) => {
       this.state = state;
       if (state === 'prepared' || state === 'playing') {
+        // A track that opened is proof the queue is healthy again.
+        this.skipGuard = 0;
         this.player.setVolume(this.volume);
       }
       if (state === 'playing') {
@@ -110,6 +114,14 @@ export struct AudioViewer {
     this.player.onError = (message: string) => {
       this.error = `无法播放 (${message})`;
       this.state = 'error';
+      // A file that cannot be decoded must not end the session: try the next
+      // track once. The guard stops a folder of broken files from looping.
+      if (this.skipGuard < 2) {
+        this.skipGuard += 1;
+        setTimeout(() => {
+          this.onNext();
+        }, 700);
+      }
     };
     this.player.onComplete = () => {
       this.onNext();
@@ -640,6 +652,7 @@ export struct AudioViewer {
     })
   }
 }
+
 
 
 

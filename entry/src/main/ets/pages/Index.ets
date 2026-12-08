@@ -1007,6 +1007,8 @@ struct Index {
                 this.itemRow(item)
               }
               .width('90%')
+              .swipeAction({ end: this.rowActions(item) })
+              .transition(TransitionEffect.OPACITY)
             }, (item: FileItem) => item.path)
           }
           .width('100%')
@@ -1087,6 +1089,37 @@ struct Index {
         })
     )
   }
+  /** Swipe-out actions: rename and delete, the two operations the sheet also offers. */
+  @Builder
+  rowActions(item: FileItem) {
+    Row({ space: 4 }) {
+      Text('改名')
+        .fontSize(12)
+        .fontColor('#FFFFFF')
+        .width(46)
+        .height(40)
+        .textAlign(TextAlign.Center)
+        .backgroundColor('#1D4ED8')
+        .borderRadius(20)
+        .onClick(() => {
+          this.inputMode = 'rename';
+          this.inputValue = item.name;
+          this.inputTarget = item.path;
+        })
+      Text('删除')
+        .fontSize(12)
+        .fontColor('#FFFFFF')
+        .width(46)
+        .height(40)
+        .textAlign(TextAlign.Center)
+        .backgroundColor('#B91C1C')
+        .borderRadius(20)
+        .onClick(() => {
+          this.confirmDelete(item);
+        })
+    }
+    .padding({ left: 6 })
+  }
   /** One capsule row, styled after the official watch song list. */
   @Builder
   pillRow(icon: string, name: string, meta: string, onTap: () => void, onHold: () => void) {
@@ -1098,6 +1131,7 @@ struct Index {
       Column({ space: 2 }) {
         Text(name)
           .fontSize(16)
+          .maxFontScale(1.3)
           .fontWeight(FontWeight.Medium)
           .fontColor('#FFFFFF')
           .maxLines(1)
@@ -1106,6 +1140,7 @@ struct Index {
           .textAlign(TextAlign.Start)
         Text(meta)
           .fontSize(14)
+          .maxFontScale(1.3)
           .fontColor('#999999')
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -1686,6 +1721,8 @@ class FileDataPlaceholder implements IDataSource {
   unregisterDataChangeListener(listener: DataChangeListener): void {
   }
 }
+
+
 
 
 
