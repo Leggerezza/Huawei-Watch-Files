@@ -534,7 +534,7 @@ struct Index {
       this.openName = item.name;
       this.openReal = this.store === null ? '' : this.store.real(item.path);
       this.openSize = item.size;
-      this.screen = 'text';
+      this.openScreen('text');
       return;
     }
     promptAction.showToast({ message: `${item.name}  ${playLabel(item.playable)}`, duration: 1500 });
@@ -548,7 +548,7 @@ struct Index {
     this.openName = item.name;
     this.openReal = this.store.real(item.path);
     this.openSize = item.size;
-    this.screen = 'image';
+    this.openScreen('image');
   }
 
   private async openBucketAt(name: string): Promise<void> {
@@ -572,7 +572,7 @@ struct Index {
     this.openName = item.name;
     this.openReal = this.store.real(item.path);
     this.openSize = item.size;
-    this.screen = 'video';
+    this.openScreen('video');
   }
 
   private stepVideo(delta: number): void {
@@ -668,13 +668,26 @@ struct Index {
     this.openName = item.name;
     this.openReal = this.store.real(item.path);
     this.openSize = item.size;
-    this.screen = 'audio';
+    this.openScreen('audio');
   }
 
   /** 0 = 顺序, 1 = 单曲循环, 2 = 随机. */
   private static readonly MODE_LABELS: string[] = ['顺序', '单曲', '随机'];
 
   /** Queue titles for the playlist screen; the name is what the user recognises. */
+  /** Every full-screen viewer enters with the same short fade-scale. */
+  private openScreen(next: string): void {
+    this.getUIContext().animateTo({ duration: 180, curve: Curve.EaseOut }, () => {
+      this.screen = next;
+    });
+  }
+
+  private closeScreen(): void {
+    this.getUIContext().animateTo({ duration: 150, curve: Curve.EaseIn }, () => {
+      this.screen = 'browse';
+    });
+    this.grabFocus();
+  }
   private audioNames(): string[] {
     const names: string[] = [];
     for (let i = 0; i < this.audioList.length; i++) {
@@ -1550,8 +1563,7 @@ struct Index {
           prevReal: this.neighborReal(-1),
           nextReal: this.neighborReal(1),
           onClose: () => {
-            this.screen = 'browse';
-            this.grabFocus();
+            this.closeScreen();
           },
           onPrev: () => {
             this.stepImage(-1);
@@ -1560,6 +1572,7 @@ struct Index {
             this.stepImage(1);
           }
         })
+        .transition(TransitionEffect.OPACITY.combine(TransitionEffect.scale({ x: 0.98, y: 0.98 })))
       }
 
       if (this.screen === 'video') {
@@ -1570,8 +1583,7 @@ struct Index {
           ordinal: this.videoIndex + 1,
           total: this.videoList.length,
           onClose: () => {
-            this.screen = 'browse';
-            this.grabFocus();
+            this.closeScreen();
           },
           onPrev: () => {
             this.stepVideo(-1);
@@ -1580,6 +1592,7 @@ struct Index {
             this.stepVideo(1);
           }
         })
+        .transition(TransitionEffect.OPACITY.combine(TransitionEffect.scale({ x: 0.98, y: 0.98 })))
       }
 
       if (this.screen === 'audio') {
@@ -1600,8 +1613,7 @@ struct Index {
             this.cycleMode();
           },
           onClose: () => {
-            this.screen = 'browse';
-            this.grabFocus();
+            this.closeScreen();
           },
           onPrev: () => {
             this.stepAudio(-1);
@@ -1610,6 +1622,7 @@ struct Index {
             this.stepAudio(1, true);
           }
         })
+        .transition(TransitionEffect.OPACITY.combine(TransitionEffect.scale({ x: 0.98, y: 0.98 })))
       }
 
       if (this.screen === 'text') {
@@ -1618,10 +1631,10 @@ struct Index {
           name: this.openName,
           fileSize: this.openSize,
           onClose: () => {
-            this.screen = 'browse';
-            this.grabFocus();
+            this.closeScreen();
           }
         })
+        .transition(TransitionEffect.OPACITY.combine(TransitionEffect.scale({ x: 0.98, y: 0.98 })))
       }
 
       if (this.detailPath.length > 0) {
@@ -1673,6 +1686,8 @@ class FileDataPlaceholder implements IDataSource {
   unregisterDataChangeListener(listener: DataChangeListener): void {
   }
 }
+
+
 
 
 
