@@ -1,5 +1,6 @@
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { decodeEntities, dirOf, flattenXhtml, resolveHref } from './EpubText';
+import { OpfPackage, firstHeading, parseContainerRoot, parseOpf } from './EpubOpf';
 import { zlib } from '@kit.BasicServicesKit';
 import { util } from '@kit.ArkTS';
 import { hilog } from '@kit.PerformanceAnalysisKit';
@@ -51,11 +52,6 @@ function readText(path: string): string {
 
 
 
-function attr(tag: string, name: string): string {
-  const m: RegExpExecArray | null = new RegExp(`${name}\\s*=\\s*"([^"]*)"`, 'i').exec(tag);
-  return m === null ? '' : m[1];
-}
-
 /** Reads spine items in order and concatenates them into one text. */
 export async function loadEpub(epubPath: string, outDir: string): Promise<EpubBook> {
   const book: EpubBook = new EpubBook();
@@ -72,12 +68,11 @@ export async function loadEpub(epubPath: string, outDir: string): Promise<EpubBo
       book.error = '缺少 container.xml';
       return book;
     }
-    const rootMatch: RegExpExecArray | null = /full-path\s*=\s*"([^"]+)"/i.exec(container);
-    if (rootMatch === null) {
+    const opfPath: string = parseContainerRoot(container);
+    if (opfPath.length === 0) {
       book.error = 'container.xml 中没有 rootfile';
       return book;
     }
-    const opfPath: string = rootMatch[1];
     const opf: string = readText(`${target}/${opfPath}`);
     if (opf.length === 0) {
       book.error = 'OPF 读取失败';
@@ -85,38 +80,12 @@ export async function loadEpub(epubPath: string, outDir: string): Promise<EpubBo
     }
     const opfDir: string = dirOf(opfPath);
 
-    const titleMatch: RegExpExecArray | null = /<dc:title[^>]*>([\s\S]*?)<\/dc:title>/i.exec(opf);
-    book.title = titleMatch === null ? '' : decodeEntities(titleMatch[1]).trim();
-    const authorMatch: RegExpExecArray | null = /<dc:creator[^>]*>([\s\S]*?)<\/dc:creator>/i.exec(opf);
-    book.author = authorMatch === null ? '' : decodeEntities(authorMatch[1]).trim();
-
-    // manifest: id -> href
-    const ids: string[] = [];
-    const hrefs: string[] = [];
-    const itemRe: RegExp = /<item\b[^>]*>/gi;
-    let item: RegExpExecArray | null = itemRe.exec(opf);
-    while (item !== null) {
-      const tag: string = item[0];
-      const id: string = attr(tag, 'id');
-      const href: string = attr(tag, 'href');
-      if (id.length > 0 && href.length > 0) {
-        ids.push(id);
-        hrefs.push(href);
-      }
-      item = itemRe.exec(opf);
-    }
-
-    // spine: ordered idrefs
-    const order: string[] = [];
-    const refRe: RegExp = /<itemref\b[^>]*>/gi;
-    let ref: RegExpExecArray | null = refRe.exec(opf);
-    while (ref !== null) {
-      const idref: string = attr(ref[0], 'idref');
-      if (idref.length > 0) {
-        order.push(idref);
-      }
-      ref = refRe.exec(opf);
-    }
+    const pkg: OpfPackage = parseOpf(opf);
+    book.title = pkg.title;
+    book.author = pkg.author;
+    const ids: string[] = pkg.ids;
+    const hrefs: string[] = pkg.hrefs;
+    const order: string[] = pkg.order;
 
     let text: string = '';
     for (let i = 0; i < order.length; i++) {
@@ -130,11 +99,7 @@ export async function loadEpub(epubPath: string, outDir: string): Promise<EpubBo
         continue;
       }
       // The chapter name is the first heading in the document, if any.
-      let name: string = '';
-      const h: RegExpExecArray | null = /<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/i.exec(doc);
-      if (h !== null) {
-        name = decodeEntities(h[1].replace(/<[^>]+>/g, '')).trim();
-      }
+      let name: string = firstHeading(doc);
       if (name.length === 0) {
         name = `第 ${i + 1} 节`;
       }
@@ -165,5 +130,6 @@ export async function loadEpub(epubPath: string, outDir: string): Promise<EpubBo
     return book;
   }
 }
+
 
 
