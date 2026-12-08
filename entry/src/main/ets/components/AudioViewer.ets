@@ -480,6 +480,12 @@ export struct AudioViewer {
           Text('设置')
             .fontSize(11)
             .fontColor('#93C5FD')
+          // Whether the system media session exists; a refused session is not
+          // something the user can fix, but it should not be a mystery either.
+          Text(this.session.statusText())
+            .fontSize(8)
+            .fontColor('#6B7280')
+            .maxLines(1)
           Row({ space: 6 }) {
             Text('−')
               .fontSize(16)
@@ -691,6 +697,7 @@ export struct AudioViewer {
     })
   }
 }
+
 
 
 

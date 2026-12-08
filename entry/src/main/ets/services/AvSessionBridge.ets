@@ -16,6 +16,8 @@ import { TrackMeta } from './TrackMeta';
 export class AvSessionBridge {
   private session: avSession.AVSession | null = null;
   private failed: boolean = false;
+  private active: boolean = false;
+  private lastError: string = '';
 
   onPlay: () => void = () => {
   };
@@ -51,10 +53,13 @@ export class AvSessionBridge {
         this.onSeek(ms);
       });
       this.setLaunchAbility(ctx);
+      this.active = true;
+      this.lastError = '';
       hilog.info(0x0100, 'WatchSession', 'session ready');
     } catch (e) {
       this.failed = true;
       const err: BusinessError = e as BusinessError;
+      this.lastError = `${err.code} ${err.message}`;
       hilog.warn(0x0100, 'WatchSession', 'session unavailable: %{public}s', `${err.code} ${err.message}`);
     }
   }
@@ -87,6 +92,20 @@ export class AvSessionBridge {
     }
   }
 
+  /**
+   * One line the player can show: whether the system media session exists.
+   * A session this device refuses is not an error the user can fix, but knowing
+   * which it is turns a guess into a fact.
+   */
+  statusText(): string {
+    if (this.active) {
+      return '媒体会话：已连接';
+    }
+    if (this.failed) {
+      return this.lastError.length > 0 ? `媒体会话：不可用（${this.lastError}）` : '媒体会话：不可用';
+    }
+    return '媒体会话：未创建';
+  }
   setTrack(meta: TrackMeta, fallbackTitle: string, durationMs: number): void {
     const session: avSession.AVSession | null = this.session;
     if (session === null) {
@@ -160,5 +179,6 @@ export class AvSessionBridge {
     }
   }
 }
+
 
 
