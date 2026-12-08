@@ -8,6 +8,8 @@ import { EpubBook, EpubChapter, loadEpub } from '../services/Epub';
 import { TextCache } from '../services/MediaCache';
 import { PageLayout, PageSlice, layoutPage, progressFor } from '../services/Paginator';
 import { PageHistory } from '../services/PageHistory';
+import { elideMiddle } from '../services/Elide';
+import { fmtSize } from '../services/Format';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 
 
@@ -302,8 +304,6 @@ export struct TextReader {
     }
   }
 
-  private layoutPageArgs(): void {
-  }
   private onCrown(event: CrownEvent): void {
     if (Date.now() < this.crownLockUntil) {
       return;
@@ -512,6 +512,12 @@ export struct TextReader {
       }
       if (this.menuOpen) {
         Column({ space: 2 }) {
+          Text(`${elideMiddle(this.name, 18)} · ${fmtSize(this.fileSize)}`)
+            .fontSize(9)
+            .fontColor('#6B7280')
+            .maxLines(1)
+            .width('100%')
+            .textAlign(TextAlign.Center)
           this.menuRow('字号', `${this.fontSize}`, () => {
             this.changeFont(1);
           }, () => {
@@ -598,6 +604,9 @@ export struct TextReader {
     })
   }
 }
+
+
+
 
 
 

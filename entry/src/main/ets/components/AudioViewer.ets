@@ -238,13 +238,6 @@ export struct AudioViewer {
     this.player.open(this.realPath, this.fileSize);
   }
 
-  private pct(): number {
-    if (this.durationMs <= 0) {
-      return 0;
-    }
-    return Math.min(100, Math.max(0, (this.positionMs * 100) / this.durationMs));
-  }
-
   private changeVolume(delta: number): void {
     const next: number = Math.min(1, Math.max(0, Math.round((this.volume + delta) * 10) / 10));
     if (next === this.volume) {
@@ -321,22 +314,7 @@ export struct AudioViewer {
       }
     }, 1000);
   }
-  private currentLyric(): string {
-    if (!this.lyrics.ok) {
-      return this.lyrics.found ? '这个歌词文件没有时间标记' : '没有同名歌词文件';
-    }
-    const i: number = this.lyrics.indexAt(this.positionMs);
-    return i < 0 ? this.lyrics.lines[0].text : this.lyrics.lines[i].text;
-  }
 
-  private nextLyric(): string {
-    if (!this.lyrics.ok) {
-      return this.lyrics.found ? this.lyrics.path : '放一个同名 .lrc 就会显示';
-    }
-    const i: number = this.lyrics.indexAt(this.positionMs);
-    const n: number = i + 1;
-    return n < this.lyrics.lines.length ? this.lyrics.lines[n].text : '';
-  }
   @Builder
   roundButton(label: string, size: number, fontSize: number, bg: string, fg: string, action: () => void) {
     Text(label)
@@ -714,6 +692,7 @@ export struct AudioViewer {
     })
   }
 }
+
 
 
 

@@ -1,6 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { acquireScreen, releaseScreen } from '../services/ScreenKeeper';
 import { VideoPlayer, clockText } from '../services/VideoPlayer';
+import { elideMiddle } from '../services/Elide';
 
 /**
  * Video screen.
@@ -151,8 +152,8 @@ export struct VideoViewer {
           .width(140)
       }
 
-      // top ear: back
-      Column() {
+      // top ear: back, and which clip is playing
+      Column({ space: 2 }) {
         Text('‹')
           .fontSize(24)
           .fontColor('#FFFFFF')
@@ -164,6 +165,12 @@ export struct VideoViewer {
           .onClick(() => {
             this.onClose();
           })
+        Text(elideMiddle(this.name, 18))
+          .fontSize(8)
+          .fontColor('#9CA3AF')
+          .maxLines(1)
+          .width(150)
+          .textAlign(TextAlign.Center)
       }
       .width('100%')
       .height('100%')
@@ -239,4 +246,7 @@ export struct VideoViewer {
     })
   }
 }
+
+
+
 
