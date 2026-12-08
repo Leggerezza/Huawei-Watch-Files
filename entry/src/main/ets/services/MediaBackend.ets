@@ -20,15 +20,6 @@ export class ImageMeta {
   error: string = '';
 }
 
-export class MediaMetadata {
-  durationMs: number = -1;
-  videoWidth: number = -1;
-  videoHeight: number = -1;
-  mime: string = '';
-  ok: boolean = false;
-  error: string = '';
-}
-
 /**
  * Reads image dimensions. Does not keep the PixelMap, so this is cheap enough
  * for a detail view; it still decodes the header, so do not call it per row of
@@ -63,14 +54,3 @@ export async function imageInfo(realPath: string): Promise<ImageMeta> {
   return out;
 }
 
-/**
- * Container/codec metadata for audio and video.
- * NOT IMPLEMENTED: stage 8. Returns an explicit error instead of a fake result
- * so callers and tests can tell the difference between "no metadata" and
- * "cannot extract yet".
- */
-export async function mediaMetadata(realPath: string): Promise<MediaMetadata> {
-  const out: MediaMetadata = new MediaMetadata();
-  out.error = 'not implemented until stage 8 (AVMetadataExtractor)';
-  return out;
-}

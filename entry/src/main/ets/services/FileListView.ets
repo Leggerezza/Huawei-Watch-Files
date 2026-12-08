@@ -28,9 +28,6 @@ class Scan {
 const VIEW_NAMES: string[] = ['分类', '目录', '最近', '传输'];
 const BUCKETS: string[] = ['Images', 'Videos', 'Audio', 'Documents', 'Archives', 'Others'];
 
-export function viewName(kind: FileViewKind): string {
-  return VIEW_NAMES[kind];
-}
 
 export function bucketOf(kind: MediaKind): string {
   if (kind === MediaKind.IMAGE) {
