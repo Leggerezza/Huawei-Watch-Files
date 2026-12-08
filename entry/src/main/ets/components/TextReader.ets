@@ -4,7 +4,7 @@ import { common } from '@kit.AbilityKit';
 import { acquireScreen, releaseScreen } from '../services/ScreenKeeper';
 import { ReadingState, loadReading, saveReading } from '../services/ReadingProgress';
 import { vibrator } from '@kit.SensorServiceKit';
-import { EpubBook, loadEpub } from '../services/Epub';
+import { EpubBook, EpubChapter, loadEpub } from '../services/Epub';
 import { TextCache } from '../services/MediaCache';
 import { PageLayout, PageSlice, layoutPage, progressFor } from '../services/Paginator';
 import { hilog } from '@kit.PerformanceAnalysisKit';
@@ -41,11 +41,13 @@ export struct TextReader {
   @State pageTextState: string = '';
   @State progress: number = 0;
   @State menuOpen: boolean = false;
-  /** EPUB chapter offsets, as strings, for the TOC stage. */
+  /** EPUB chapters: titles for the table of contents and their text offsets. */
   private chapterTitles: string[] = [];
+  private chapterStarts: number[] = [];
   @State lineGap: number = 1.55;
   @State sidePad: number = 0;
   @State showProgress: boolean = true;
+  @State showToc: boolean = false;
   @State fontSize: number = 13;
   @State error: string = '';
   @State encoding: string = 'utf-8';
@@ -172,20 +174,11 @@ export struct TextReader {
 
   private async load(): Promise<void> {
     const key: string = this.realPath;
-    const cached: string | undefined = TextCache.instance().get(key);
-    if (cached !== undefined) {
-      this.content = cached;
-    } else {
-      const bytes: number[] = this.readAll();
-      if (this.error.length > 0) {
-        return;
-      }
-      this.content = this.decode(bytes).replace(/\r\n/g, '\n').replace(/\r/g, '\n');
-      TextCache.instance().put(key, this.content);
-    }
     const ctx: common.UIAbilityContext | null = this.ctx;
-    // EPUB: unpack and flatten to text, then paginate exactly like a TXT file.
-    if (this.realPath.toLowerCase().endsWith('.epub') && this.content.length === 0 && ctx !== null) {
+    // EPUB is a zip, so it must be unpacked BEFORE any text decoding: decoding it
+    // as text filled content with binary garbage, which made the old
+    // `content.length === 0` guard false and the book never opened.
+    if (this.realPath.toLowerCase().endsWith('.epub') && ctx !== null) {
       const book: EpubBook = await loadEpub(this.realPath, ctx.cacheDir);
       if (!book.ok) {
         this.error = book.error;
@@ -193,8 +186,23 @@ export struct TextReader {
       }
       this.content = book.text;
       this.chapterTitles = [];
+      this.chapterStarts = [];
       for (let i = 0; i < book.chapters.length; i++) {
-        this.chapterTitles.push(`${book.chapters[i].start}`);
+        const chapter: EpubChapter = book.chapters[i];
+        this.chapterTitles.push(chapter.title.length > 0 ? chapter.title : `第 ${i + 1} 章`);
+        this.chapterStarts.push(chapter.start);
+      }
+    } else {
+      const cached: string | undefined = TextCache.instance().get(key);
+      if (cached !== undefined) {
+        this.content = cached;
+      } else {
+        const bytes: number[] = this.readAll();
+        if (this.error.length > 0) {
+          return;
+        }
+        this.content = this.decode(bytes).replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+        TextCache.instance().put(key, this.content);
       }
     }
     let offset: number = 0;
@@ -248,6 +256,17 @@ export struct TextReader {
   }
 
 
+  /** Jumps to a chapter start and restarts the page history from there. */
+  private jumpTo(start: number): void {
+    if (this.content.length === 0) {
+      return;
+    }
+    const at: number = Math.max(0, Math.min(this.content.length, start));
+    this.starts = [at];
+    this.pageIndex = 0;
+    this.renderFrom(at);
+    this.scheduleSave();
+  }
   private renderFrom(start: number): void {
     const slice: PageSlice = this.layoutPage(start);
     this.pageStart = start;
@@ -465,6 +484,48 @@ export struct TextReader {
       .hitTestBehavior(HitTestMode.Transparent)
 
       // --- menu: centre tap opens it, 关闭 closes it ---
+      // --- table of contents (EPUB only): tap a chapter to jump there ---
+      if (this.showToc) {
+        Column({ space: 2 }) {
+          Text('目录')
+            .fontSize(11)
+            .fontColor('#93C5FD')
+          List() {
+            ForEach(this.chapterTitles, (title: string, index: number) => {
+              ListItem() {
+                Text(title.length > 0 ? title : `第 ${index + 1} 章`)
+                  .fontSize(12)
+                  .fontColor('#E5E7EB')
+                  .maxLines(2)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  .width('100%')
+                  .padding({ top: 4, bottom: 4 })
+                  .onClick(() => {
+                    this.jumpTo(this.chapterStarts[index]);
+                    this.showToc = false;
+                  })
+              }
+            }, (title: string, index: number) => `${index}-${title}`)
+          }
+          .layoutWeight(1)
+          .scrollBar(BarState.Off)
+          Text('返回')
+            .fontSize(11)
+            .fontColor('#FCA5A5')
+            .width(96)
+            .height(22)
+            .textAlign(TextAlign.Center)
+            .backgroundColor('#1B2130')
+            .borderRadius(11)
+            .onClick(() => {
+              this.showToc = false;
+            })
+        }
+        .width('100%')
+        .height('100%')
+        .padding({ left: 40, right: 40, top: 40, bottom: 24 })
+        .backgroundColor('#0B0E14')
+      }
       if (this.menuOpen) {
         Column({ space: 2 }) {
           this.menuRow('字号', `${this.fontSize}`, () => {
@@ -493,7 +554,20 @@ export struct TextReader {
           }, () => {
             this.showProgress = !this.showProgress;
           })
-          Text('关闭')
+          if (this.chapterStarts.length > 0) {
+            Row() {
+              Text(`目录（${this.chapterStarts.length}）`)
+                .fontSize(11)
+                .fontColor('#E5E7EB')
+            }
+            .width('100%')
+            .height(22)
+            .justifyContent(FlexAlign.Center)
+            .onClick(() => {
+              this.menuOpen = false;
+              this.showToc = true;
+            })
+          }          Text('关闭')
             .fontSize(11)
             .fontColor('#FCA5A5')
             .width(96)
@@ -540,6 +614,9 @@ export struct TextReader {
     })
   }
 }
+
+
+
 
 
 

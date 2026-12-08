@@ -529,7 +529,12 @@ struct Index {
       return;
     }
     const ext: string = extensionOf(item.name);
-    if (ext === 'txt' || ext === 'md' || ext === 'log') {
+    // epub is a document but the reader opens it (unpack + flatten), so it has to
+    // be routed here; it used to fall through to the toast because only plain
+    // text extensions were listed.
+    if (ext === 'txt' || ext === 'md' || ext === 'log' || ext === 'epub' ||
+      ext === 'csv' || ext === 'json' || ext === 'xml' || ext === 'ini' || ext === 'yaml' ||
+      ext === 'yml') {
       this.openName = item.name;
       this.openReal = this.store === null ? '' : this.store.real(item.path);
       this.openSize = item.size;
