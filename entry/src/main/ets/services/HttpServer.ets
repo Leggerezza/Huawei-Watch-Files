@@ -4,13 +4,12 @@ import { fileIo as fs, statfs } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { cryptoFramework } from '@kit.CryptoArchitectureKit';
-import { FsEntry, FsStore } from './FsStore';
+import { FsStore } from './FsStore';
 import { EncChannel, EncStoreOps, jsonNumber, jsonString } from './EncChannel';
 import { StoreOps } from './EncStoreOps';
-import { fromBase64, toBase64 } from './EncKeys';
 import { Classifier } from './Classifier';
 import { mimeOf } from './Metadata';
-import { browsePage, enc, encPage, esc, loginPage, messagePage, PageInput } from './WebUi';
+import { browsePage, enc, encPage, loginPage, messagePage, PageInput } from './WebUi';
 
 /** Command inside the encrypted channel. */
 class EncRequest {
@@ -1210,6 +1209,11 @@ export class HttpServer {
     this.onLog(msg);
   }
 }
+
+
+
+
+
 
 
 

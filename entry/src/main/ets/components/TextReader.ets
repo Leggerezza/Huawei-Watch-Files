@@ -10,7 +10,6 @@ import { PageLayout, PageSlice, layoutPage, progressFor } from '../services/Pagi
 import { PageHistory } from '../services/PageHistory';
 import { elideMiddle } from '../services/Elide';
 import { fmtSize } from '../services/Format';
-import { hilog } from '@kit.PerformanceAnalysisKit';
 
 
 const MAX_BYTES: number = 2 * 1024 * 1024;
@@ -604,6 +603,8 @@ export struct TextReader {
     })
   }
 }
+
+
 
 
 

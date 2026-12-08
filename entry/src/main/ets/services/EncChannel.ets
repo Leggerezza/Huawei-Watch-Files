@@ -1,4 +1,3 @@
-import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
   deriveMaster, GcmKey, ITERATIONS, NONCE_BYTES, SALT_BYTES, fromBase64, randomBytes,
@@ -285,5 +284,7 @@ export function jsonBool(text: string, key: string): boolean {
   }
   return text.substring(start, start + 4) === 'true';
 }
+
+
 
 

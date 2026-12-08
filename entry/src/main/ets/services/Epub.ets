@@ -1,5 +1,5 @@
 import { fileIo as fs } from '@kit.CoreFileKit';
-import { decodeEntities, dirOf, flattenXhtml, resolveHref } from './EpubText';
+import { dirOf, flattenXhtml, resolveHref } from './EpubText';
 import { OpfPackage, firstHeading, parseContainerRoot, parseOpf } from './EpubOpf';
 import { zlib } from '@kit.BasicServicesKit';
 import { util } from '@kit.ArkTS';
@@ -130,6 +130,7 @@ export async function loadEpub(epubPath: string, outDir: string): Promise<EpubBo
     return book;
   }
 }
+
 
 
 

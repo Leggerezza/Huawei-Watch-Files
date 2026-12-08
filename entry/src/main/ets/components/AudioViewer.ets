@@ -3,7 +3,6 @@ import { backgroundTaskManager } from '@kit.BackgroundTasksKit';
 import { acquireScreen, releaseScreen } from '../services/ScreenKeeper';
 import { AudioPlayer, fmtClock } from '../services/AudioPlayer';
 import { Lyrics, LyricLine, loadLyrics } from '../services/Lrc';
-import { promptAction } from '@kit.ArkUI';
 import { TrackMeta, readTrackMeta } from '../services/TrackMeta';
 import { AvSessionBridge } from '../services/AvSessionBridge';
 import { audio } from '@kit.AudioKit';
@@ -692,6 +691,8 @@ export struct AudioViewer {
     })
   }
 }
+
+
 
 
 
