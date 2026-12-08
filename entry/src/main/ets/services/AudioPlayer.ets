@@ -165,12 +165,7 @@ export class AudioPlayer {
   }
 }
 
-export function fmtClock(ms: number): string {
-  if (ms <= 0) {
-    return '0:00';
-  }
-  const total: number = Math.floor(ms / 1000);
-  const m: number = Math.floor(total / 60);
-  const s: number = total % 60;
-  return `${m}:${`${s}`.padStart(2, '0')}`;
-}
+// The formatter lives in services/Format (pure, testable) and is re-exported
+// here so existing imports keep working.
+export { fmtClock } from './Format';
+

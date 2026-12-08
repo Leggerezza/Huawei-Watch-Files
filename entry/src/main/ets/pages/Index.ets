@@ -5,6 +5,7 @@ import { ArcList, ArcListItem, LengthMetrics } from '@kit.ArkUI';
 import { ServerHub, ServerStatus } from '../services/ServerHub';
 import { FsStore } from '../services/FsStore';
 import { FileItem, FileListView, FileViewKind, BucketStat, bucketOf } from '../services/FileListView';
+import { fmtSize } from '../services/Format';
 import { MediaKind, Playability, extensionOf } from '../services/Metadata';
 import { getLocalIpv4 } from '../services/NetInfo';
 import { probeBackgroundModes } from '../services/BackgroundProbe';
@@ -39,19 +40,6 @@ const AUDIO_EXTENSIONS: string[] = ['mp3', 'm4a', 'aac', 'flac', 'wav', 'ogg', '
 
 function two(n: number): string {
   return `${n}`.padStart(2, '0');
-}
-
-function fmtSize(bytes: number): string {
-  if (bytes < 1024) {
-    return `${bytes} B`;
-  }
-  if (bytes < 1024 * 1024) {
-    return `${(bytes / 1024).toFixed(1)} KB`;
-  }
-  if (bytes < 1024 * 1024 * 1024) {
-    return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-  }
-  return `${(bytes / 1024 / 1024 / 1024).toFixed(2)} GB`;
 }
 
 function iconOf(item: FileItem): string {
@@ -1721,6 +1709,7 @@ class FileDataPlaceholder implements IDataSource {
   unregisterDataChangeListener(listener: DataChangeListener): void {
   }
 }
+
 
 
 

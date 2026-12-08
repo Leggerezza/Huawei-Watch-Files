@@ -1,4 +1,5 @@
 import { FsEntry } from './FsStore';
+import { fmtSize } from './Format';
 
 /** Escapes text for HTML text nodes and quoted attributes. */
 export function esc(text: string): string {
@@ -22,21 +23,7 @@ export function esc(text: string): string {
   return out;
 }
 
-export function fmtSize(bytes: number): string {
-  if (bytes < 0) {
-    return '?';
-  }
-  if (bytes < 1024) {
-    return `${bytes} B`;
-  }
-  if (bytes < 1024 * 1024) {
-    return `${(bytes / 1024).toFixed(1)} KB`;
-  }
-  if (bytes < 1024 * 1024 * 1024) {
-    return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-  }
-  return `${(bytes / 1024 / 1024 / 1024).toFixed(2)} GB`;
-}
+export { fmtSize } from './Format';
 
 /** Percent-encodes a virtual path for use in a query value. */
 export function enc(text: string): string {
@@ -336,6 +323,7 @@ export function encPage(): string {
 <script src="/enc-client.js"></script>`;
   return shell('手表文件 · 应用层加密', body);
 }
+
 
 
 
