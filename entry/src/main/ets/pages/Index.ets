@@ -7,6 +7,7 @@ import { FsStore } from '../services/FsStore';
 import { FileItem, FileListView, FileViewKind, BucketStat, bucketOf } from '../services/FileListView';
 import { fmtSize } from '../services/Format';
 import { elideMiddle } from '../services/Elide';
+import { FileDataSource } from '../services/FileDataSource';
 import { MediaKind, Playability, extensionOf } from '../services/Metadata';
 import { getLocalIpv4 } from '../services/NetInfo';
 import { probeBackgroundModes } from '../services/BackgroundProbe';
@@ -127,6 +128,8 @@ struct Index {
   @State playMode: number = 0;
   /** 列表 / 网格：缩略图墙只在文件夹里有意义。 */
   @State gridMode: boolean = false;
+  /** Lazy source for the grid; the row list keeps ForEach for now. */
+  private fileSource: FileDataSource = new FileDataSource();
   @State imageIndex: number = 0;
   @State openName: string = '';
   @State openReal: string = '';
@@ -200,10 +203,15 @@ struct Index {
     const vm: FileListView = new FileListView(store);
     vm.onChange = () => {
       this.tick = this.tick + 1;
-      this.buckets = vm.buckets;
-      this.items = vm.data.snapshot();
+      // Rows carry TransitionEffect.OPACITY, so the diff animates instead of
+      // snapping: a deleted file fades out and the rest close the gap.
+      this.getUIContext().animateTo({ duration: 180, curve: Curve.EaseOut }, () => {
+        this.buckets = vm.buckets;
+        this.items = vm.data.snapshot();
+        this.loading = vm.loading;
+      });
+      this.fileSource.setItems(this.items);
       this.canGoUp = vm.kind === FileViewKind.DIR && vm.path !== '/';
-      this.loading = vm.loading;
       this.note = vm.note;
       this.filter = vm.filter;
     };
@@ -1043,7 +1051,7 @@ struct Index {
   @Builder
   gridPane() {
     Grid() {
-      ForEach(this.items, (item: FileItem) => {
+      LazyForEach(this.fileSource, (item: FileItem) => {
         GridItem() {
           Column({ space: 3 }) {
             if (!item.isDir && item.kind === MediaKind.IMAGE) {
@@ -1774,6 +1782,8 @@ class FileDataPlaceholder implements IDataSource {
   unregisterDataChangeListener(listener: DataChangeListener): void {
   }
 }
+
+
 
 
 
