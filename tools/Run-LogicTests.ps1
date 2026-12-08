@@ -1,0 +1,28 @@
+# Runs the logic tests that do not need a device.
+#
+# PlaybackQueue and LrcParse import nothing from @kit, so the exact source files
+# the watch compiles can run under Node's type stripping (Node 22+; DevEco ships
+# Node 24). The .ets files are copied verbatim to out/logic/*.ts because Node
+# resolves extensions by name.
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+$node = 'D:\Program Files\Huawei\DevEco Studio\tools\node\node.exe'
+if (-not (Test-Path $node)) {
+    $node = 'node'
+}
+$out = Join-Path $root 'out\logic'
+New-Item -ItemType Directory -Force -Path $out | Out-Null
+Copy-Item (Join-Path $root 'entry\src\main\ets\services\PlaybackQueue.ets') (Join-Path $out 'PlaybackQueue.ts') -Force
+Copy-Item (Join-Path $root 'entry\src\main\ets\services\LrcParse.ets') (Join-Path $out 'LrcParse.ts') -Force
+
+$failed = 0
+foreach ($test in @('tools\queue.test.ts', 'tools\lrc.test.ts')) {
+    Write-Output "---- $test"
+    & $node --experimental-transform-types (Join-Path $root $test)
+    if ($LASTEXITCODE -ne 0) { $failed += 1 }
+}
+if ($failed -gt 0) {
+    Write-Output "LOGIC TESTS FAILED: $failed suite(s)"
+    exit 1
+}
+Write-Output 'LOGIC TESTS: all suites passed'
