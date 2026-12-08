@@ -1,6 +1,7 @@
 import { FsEntry, FsStore } from './FsStore';
 import { inspect, kindOfName, MediaInfo, MediaKind, Playability } from './Metadata';
 import { FileItem, SortKey, sortItems } from './FileSort';
+import { FileDataSource } from './FileDataSource';
 
 export enum FileViewKind {
   BUCKETS = 0,
@@ -48,44 +49,6 @@ export function bucketOf(kind: MediaKind): string {
     return 'Archives';
   }
   return 'Others';
-}
-
-/** LazyForEach source: the list only materialises rows that are on screen. */
-export class FileDataSource implements IDataSource {
-  private items: FileItem[] = [];
-  private listeners: DataChangeListener[] = [];
-
-  totalCount(): number {
-    return this.items.length;
-  }
-
-  getData(index: number): FileItem {
-    return this.items[index];
-  }
-
-  registerDataChangeListener(listener: DataChangeListener): void {
-    if (this.listeners.indexOf(listener) < 0) {
-      this.listeners.push(listener);
-    }
-  }
-
-  unregisterDataChangeListener(listener: DataChangeListener): void {
-    const idx: number = this.listeners.indexOf(listener);
-    if (idx >= 0) {
-      this.listeners.splice(idx, 1);
-    }
-  }
-
-  setItems(items: FileItem[]): void {
-    this.items = items;
-    for (let i = 0; i < this.listeners.length; i++) {
-      this.listeners[i].onDataReloaded();
-    }
-  }
-
-  snapshot(): FileItem[] {
-    return this.items;
-  }
 }
 
 /**
@@ -327,5 +290,6 @@ export class FileListView {
     return sortItems(items, this.sortKey as SortKey, this.sortAsc, dirsFirst);
   }
 }
+
 
 

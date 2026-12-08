@@ -44,8 +44,14 @@ export class FileDataSource implements IDataSource {
     }
   }
 
+  /** Current content, for callers that are not a LazyForEach. */
+  snapshot(): FileItem[] {
+    return this.items;
+  }
+
   /** Number of attached listeners; used by the tests, not by the UI. */
   listenerCount(): number {
     return this.listeners.length;
   }
 }
+

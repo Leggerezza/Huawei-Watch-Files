@@ -86,3 +86,4 @@ console.log('== several listeners ==');
 
 console.log(`\n${failures === 0 ? 'ALL PASS' : failures + ' FAILED'}`);
 process.exitCode = failures === 0 ? 0 : 1;
+
