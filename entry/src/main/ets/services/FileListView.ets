@@ -1,5 +1,6 @@
 import { FsEntry, FsStore } from './FsStore';
 import { inspect, kindOfName, MediaInfo, MediaKind, Playability } from './Metadata';
+import { FileItem, SortKey, sortItems } from './FileSort';
 
 export enum FileViewKind {
   BUCKETS = 0,
@@ -8,16 +9,7 @@ export enum FileViewKind {
   TRANSPORT = 3
 }
 
-export class FileItem {
-  name: string = '';
-  /** virtual path, always starts with '/' */
-  path: string = '';
-  isDir: boolean = false;
-  size: number = 0;
-  mtime: number = 0;
-  kind: MediaKind = MediaKind.OTHER;
-  playable: Playability = Playability.UNKNOWN;
-}
+export { FileItem } from './FileSort';
 
 export class BucketStat {
   name: string = '';
@@ -332,22 +324,8 @@ export class FileListView {
   }
 
   private sortItems(items: FileItem[], dirsFirst: boolean): FileItem[] {
-    const out: FileItem[] = items.slice(0);
-    out.sort((a: FileItem, b: FileItem) => {
-      if (dirsFirst && a.isDir !== b.isDir) {
-        return a.isDir ? -1 : 1;
-      }
-      let cmp: number = 0;
-      if (this.sortKey === 'size') {
-        cmp = a.size - b.size;
-      } else if (this.sortKey === 'time') {
-        cmp = a.mtime - b.mtime;
-      } else {
-        cmp = a.name.localeCompare(b.name, 'zh-CN');
-      }
-      return this.sortAsc ? cmp : -cmp;
-    });
-    return out;
+    return sortItems(items, this.sortKey as SortKey, this.sortAsc, dirsFirst);
   }
 }
+
 

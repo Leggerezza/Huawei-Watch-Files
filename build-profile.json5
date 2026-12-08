@@ -7,11 +7,11 @@
         "material": {
           "certpath": "C:\\Users\\Lenovo\\.ohos\\config\\default_Files_4wCBkycOQUsI3dYtZnh6PefJqYN_4_2saiSVFXWiA5U=.cer",
           "keyAlias": "debugKey",
-          "keyPassword": "0000001BFBC429B394B79C34F98EB1D77FCE5C8E1F96F84FAEA864C8DFC129622F8B36F0A53F249D5C5FC7",
+          "keyPassword": "0000001B434733ABA4111ABDC5E0AF2C46FA646FC00BEC32D3F3D8781078BE4688C8C3610F8B7FAE17596A",
           "profile": "C:\\Users\\Lenovo\\.ohos\\config\\default_Files_4wCBkycOQUsI3dYtZnh6PefJqYN_4_2saiSVFXWiA5U=.p7b",
           "signAlg": "SHA256withECDSA",
           "storeFile": "C:\\Users\\Lenovo\\.ohos\\config\\default_Files_4wCBkycOQUsI3dYtZnh6PefJqYN_4_2saiSVFXWiA5U=.p12",
-          "storePassword": "0000001B432D6474E8DE2F3CA387CE316817F55DCDFF24E9C91CD379C173A117CED61BCD185AEE67FD8A78"
+          "storePassword": "0000001B52B5A69047D1AA890ADDE1F1AB1FE0C65AFBEE1363A4BB59C7B7BF0E9D5A5878FC91577F4FC1E3"
         }
       }
     ],

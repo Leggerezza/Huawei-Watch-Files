@@ -8,14 +8,19 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
  * Thin wrapper around AVPlayer for local audio.
  *
  * The file is opened as an fd and handed over as `fdSrc`; the fd must stay open
- * for the whole playback, so it is owned here and closed on release. Playback
- * only lives while the app is in the foreground - this device refuses every
- * continuous-task mode, so there is no background audio by design.
+ * for the whole playback, so it is owned here and closed on release.
+ *
+ * Two rules keep this honest when tracks change quickly:
+ *   1. every player gets a generation number, and a callback from an older
+ *      generation is dropped - otherwise the player that is being replaced keeps
+ *      reporting time and state into the new track's UI;
+ *   2. listeners are detached before release, so a released player cannot fire.
  */
 export class AudioPlayer {
   private player: media.AVPlayer | null = null;
   private file: fs.File | null = null;
   private prepared: boolean = false;
+  private generation: number = 0;
 
   onState: (state: string) => void = () => {
   };
@@ -28,12 +33,27 @@ export class AudioPlayer {
 
   async open(realPath: string, size: number): Promise<void> {
     await this.release();
+    const generation: number = this.generation;
     try {
       this.file = fs.openSync(realPath, fs.OpenMode.READ_ONLY);
       const player: media.AVPlayer = await media.createAVPlayer();
+      if (generation !== this.generation) {
+        // A newer open/release happened while createAVPlayer was awaiting; this
+        // player was never published, so drop it instead of leaking it.
+        try {
+          fs.closeSync(this.file);
+        } catch (e) {
+        }
+        this.file = null;
+        await player.release();
+        return;
+      }
       this.player = player;
       this.prepared = false;
       player.on('stateChange', (state: media.AVPlayerState) => {
+        if (generation !== this.generation) {
+          return;
+        }
         if (state === 'initialized') {
           // Must be set here: assigning audioRendererInfo while idle answers
           // 5400102 'current state is not initialized'.
@@ -61,12 +81,21 @@ export class AudioPlayer {
         }
       });
       player.on('timeUpdate', (time: number) => {
+        if (generation !== this.generation) {
+          return;
+        }
         this.onTime(time, player.duration);
       });
       player.on('durationUpdate', (duration: number) => {
+        if (generation !== this.generation) {
+          return;
+        }
         this.onTime(player.currentTime, duration);
       });
       player.on('error', (err: BusinessError) => {
+        if (generation !== this.generation) {
+          return;
+        }
         hilog.warn(0x0100, 'WatchAudio', 'player error %{public}s', `${err.code} ${err.message}`);
         this.onError(`${err.code}`);
       });
@@ -74,7 +103,9 @@ export class AudioPlayer {
     } catch (e) {
       const err: BusinessError = e as BusinessError;
       hilog.warn(0x0100, 'WatchAudio', 'open failed %{public}s', `${err.code} ${err.message}`);
-      this.onError(err.message !== undefined ? err.message : '无法打开');
+      if (generation === this.generation) {
+        this.onError(err.message !== undefined ? err.message : '无法打开');
+      }
       await this.release();
     }
   }
@@ -106,10 +137,18 @@ export class AudioPlayer {
   }
 
   async release(): Promise<void> {
+    this.generation += 1;
     const player: media.AVPlayer | null = this.player;
     this.player = null;
     this.prepared = false;
     if (player !== null) {
+      try {
+        player.off('stateChange');
+        player.off('timeUpdate');
+        player.off('durationUpdate');
+        player.off('error');
+      } catch (e) {
+      }
       try {
         await player.release();
       } catch (e) {
@@ -135,6 +174,3 @@ export function fmtClock(ms: number): string {
   const s: number = total % 60;
   return `${m}:${`${s}`.padStart(2, '0')}`;
 }
-
-
-

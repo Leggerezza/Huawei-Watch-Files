@@ -137,6 +137,9 @@ export struct AudioViewer {
   }
 
   aboutToDisappear(): void {
+    // The sleep timer holds an interval that would otherwise outlive the page
+    // and call toggle() on a released player one minute later.
+    this.setSleepTimer(0);
     this.stopKeeping();
     this.player.release();
     this.session.release();
@@ -267,7 +270,8 @@ export struct AudioViewer {
     const s: number = Math.max(0, this.sleepLeft);
     const m: number = Math.floor(s / 60);
     const sec: number = s % 60;
-    return `\:\\`;
+    const padded: string = sec < 10 ? `0${sec}` : `${sec}`;
+    return `${m}:${padded}`;
   }
 
   private currentLineIndex(): number {
@@ -346,14 +350,30 @@ export struct AudioViewer {
     Stack({ alignContent: Alignment.Center }) {
       // --- content: the inscribed square ---
       Column({ space: 2 }) {
-        Text('🎵')
-          .fontSize(22)
+        // Album art when the file or its folder ships one; a letter tile when it
+        // does not. Never an empty image box.
+        if (this.meta.cover !== null) {
+          Image(this.meta.cover)
+            .width(48)
+            .height(48)
+            .borderRadius(24)
+            .objectFit(ImageFit.Cover)
+        } else {
+          Text(this.meta.initial())
+            .fontSize(20)
+            .fontColor('#FFFFFF')
+            .width(48)
+            .height(48)
+            .borderRadius(24)
+            .textAlign(TextAlign.Center)
+            .backgroundColor('#262626')
+        }
         Text(this.state === 'playing' ? '播放中' : (this.state === 'paused' ? '已暂停' :
           (this.state === 'completed' ? '已结束' : (this.state === 'error' ? '无法播放' : '准备中'))))
           .fontSize(14)
           .fontColor('#99FFFFFF')
-        Text(this.name)
-          .fontSize(20)
+        Text(this.meta.title.length > 0 ? this.meta.title : this.name)
+          .fontSize(17)
           .fontWeight(FontWeight.Bold)
           .fontColor('#FFFFFF')
           .maxLines(1)
@@ -363,10 +383,15 @@ export struct AudioViewer {
           .onClick(() => {
             this.showMenu = true;
           })
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .width('100%')
-          .textAlign(TextAlign.Center)
+        if (this.meta.artist.length > 0) {
+          Text(this.meta.artist)
+            .fontSize(12)
+            .fontColor('#99FFFFFF')
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .width('100%')
+            .textAlign(TextAlign.Center)
+        }
 
         // Official watch style: a Slider with a 1 vp transparent block, so the
         // bar reads as a thin line that is still easy to scrub.
@@ -381,12 +406,15 @@ export struct AudioViewer {
           .trackColor('#33FFFFFF')
           .trackThickness(3)
           .width('94%')
-          .height(16)
+          .height(14)
           .onChange((value: number, mode: SliderChangeMode) => {
             if (mode === SliderChangeMode.End) {
               this.player.seekMs(Math.round(value));
             }
           })
+        Text(`${fmtClock(this.positionMs)} / ${fmtClock(this.durationMs)}`)
+          .fontSize(12)
+          .fontColor('#99FFFFFF')
         if (this.sleepMinutes > 0) {
           Text(`定时 ${this.sleepText()}`)
             .fontSize(9)
@@ -461,11 +489,11 @@ export struct AudioViewer {
         }
         .width('100%')
         .height('100%')
-        .padding({ left: 24, right: 24, top: 40, bottom: 28 })
+        .padding({ left: 24, right: 24, top: 54, bottom: 28 })
         .backgroundColor('#0B0E14')
       }
       if (this.showMenu) {
-        Column({ space: 6 }) {
+        Column({ space: 3 }) {
           Text('设置')
             .fontSize(11)
             .fontColor('#93C5FD')
@@ -499,37 +527,65 @@ export struct AudioViewer {
               })
           }
           .width('100%')
-          Text(this.sleepMinutes === 0 ? '定时关闭：关' :
-            `定时关闭：${this.sleepText()}`)
-            .fontSize(10)
-            .fontColor(this.sleepMinutes === 0 ? '#9CA3AF' : '#FDE68A')
-            .onClick(() => {
-              const next: number = this.sleepMinutes === 0 ? 15 :
-                (this.sleepMinutes === 15 ? 30 : (this.sleepMinutes === 30 ? 60 : 0));
-              this.setSleepTimer(next);
-            })
-          Text(`播放模式：${this.modeLabel}`)
-            .fontSize(10)
-            .fontColor('#9CA3AF')
-            .onClick(() => {
-              this.onCycleMode();
-            })
-          Text(`歌单（${this.trackNames.length}）`)
-            .fontSize(10)
-            .fontColor('#9CA3AF')
-            .onClick(() => {
-              this.showMenu = false;
-              this.showQueue = true;
-            })
-          Text('返回')
-            .fontSize(10)
-            .fontColor('#FCA5A5')
-            .onClick(() => {
-              this.showMenu = false;
-            })
+          // Whole rows are the tap target: a 10 fp label is nearly impossible to
+          // hit on a watch, so each setting owns a 24 vp tall full-width row.
+          Row() {
+            Text(this.sleepMinutes === 0 ? '定时关闭：关' : `定时 ${this.sleepText()}`)
+              .fontSize(11)
+              .maxLines(1)
+              .fontColor(this.sleepMinutes === 0 ? '#E5E7EB' : '#FDE68A')
+          }
+          .width('100%')
+          .height(22)
+          .justifyContent(FlexAlign.Center)
+          .onClick(() => {
+            const next: number = this.sleepMinutes === 0 ? 15 :
+              (this.sleepMinutes === 15 ? 30 : (this.sleepMinutes === 30 ? 60 : 0));
+            this.setSleepTimer(next);
+          })
+          Row() {
+            Text(`播放模式：${this.modeLabel}`)
+              .fontSize(11)
+              .maxLines(1)
+              .fontColor('#E5E7EB')
+          }
+          .width('100%')
+          .height(22)
+          .justifyContent(FlexAlign.Center)
+          .onClick(() => {
+            this.onCycleMode();
+          })
+          Row() {
+            Text(`歌单（${this.trackNames.length}）`)
+              .fontSize(11)
+              .maxLines(1)
+              .fontColor('#E5E7EB')
+          }
+          .width('100%')
+          .height(22)
+          .justifyContent(FlexAlign.Center)
+          .onClick(() => {
+            this.showMenu = false;
+            this.showQueue = true;
+          })
+          Row() {
+            Text('返回')
+              .fontSize(11)
+              .maxLines(1)
+              .fontColor('#FCA5A5')
+          }
+          .width('100%')
+          .height(22)
+          .justifyContent(FlexAlign.Center)
+          .onClick(() => {
+            this.showMenu = false;
+          })
         }
         .width(150)
-        .padding(8)
+        .padding(6)
+        // The panel is centred in the same stack as the back button; nudging it
+        // down keeps them from overlapping now that the rows are taller.
+        .offset({ y: 18 })
         .backgroundColor('#151922')
         .borderRadius(10)
         .border({ width: 1, color: '#2B3446' })
@@ -652,6 +708,12 @@ export struct AudioViewer {
     })
   }
 }
+
+
+
+
+
+
 
 
 
