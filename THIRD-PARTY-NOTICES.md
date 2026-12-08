@@ -1,5 +1,12 @@
 # Third-party notices
 
+## Project license
+
+This project is released under the GNU General Public License v3.0; see
+`LICENSE`. The third-party works recorded below are compatible with it: the MIT
+and Apache-2.0 licences are one-way compatible with GPL-3.0, which is why their
+code may be combined here as long as their notices are kept (they are, below).
+
 ## HarmonyOS_Samples/MusicHome (design reference)
 
 No source file was copied into this project. The watch list and player were
