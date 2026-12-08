@@ -6,6 +6,7 @@ import { ServerHub, ServerStatus } from '../services/ServerHub';
 import { FsStore } from '../services/FsStore';
 import { FileItem, FileListView, FileViewKind, BucketStat, bucketOf } from '../services/FileListView';
 import { fmtSize } from '../services/Format';
+import { elideMiddle } from '../services/Elide';
 import { MediaKind, Playability, extensionOf } from '../services/Metadata';
 import { getLocalIpv4 } from '../services/NetInfo';
 import { probeBackgroundModes } from '../services/BackgroundProbe';
@@ -1042,7 +1043,7 @@ struct Index {
           .textAlign(TextAlign.Center)
       }
       Column({ space: 2 }) {
-        Text(item.name)
+        Text(elideMiddle(item.name, 24))
           .fontSize(16)
           .fontWeight(FontWeight.Medium)
           .fontColor('#FFFFFF')
@@ -1710,6 +1711,7 @@ class FileDataPlaceholder implements IDataSource {
   unregisterDataChangeListener(listener: DataChangeListener): void {
   }
 }
+
 
 
 
