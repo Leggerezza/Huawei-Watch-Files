@@ -125,6 +125,8 @@ struct Index {
   @State videoIndex: number = 0;
   @State audioIndex: number = 0;
   @State playMode: number = 0;
+  /** 列表 / 网格：缩略图墙只在文件夹里有意义。 */
+  @State gridMode: boolean = false;
   @State imageIndex: number = 0;
   @State openName: string = '';
   @State openReal: string = '';
@@ -866,6 +868,16 @@ struct Index {
         .layoutWeight(1)
         .textAlign(TextAlign.Center)
         .maxLines(1)
+      if (this.canGoUp || this.filter.length > 0) {
+        Text(this.gridMode ? '☰' : '▦')
+          .fontSize(13)
+          .fontColor('#93C5FD')
+          .width(22)
+          .textAlign(TextAlign.Center)
+          .onClick(() => {
+            this.gridMode = !this.gridMode;
+          })
+      }
       if (this.tab === 1) {
         Text('+')
           .fontSize(13)
@@ -989,6 +1001,8 @@ struct Index {
           .focusOnTouch(true)
           .defaultFocus(true)
           .padding({ left: 4, right: 4 })
+        } else if (this.gridMode) {
+          this.gridPane()
         } else {
           ArcList() {
             ForEach(this.items, (item: FileItem) => {
@@ -1025,6 +1039,55 @@ struct Index {
     .layoutWeight(1)
   }
 
+  /** Thumbnail wall for a folder: three columns, tap to open. */
+  @Builder
+  gridPane() {
+    Grid() {
+      ForEach(this.items, (item: FileItem) => {
+        GridItem() {
+          Column({ space: 3 }) {
+            if (!item.isDir && item.kind === MediaKind.IMAGE) {
+              Thumb({
+                realPath: this.store === null ? '' : this.store.real(item.path),
+                isImage: true,
+                icon: iconOf(item),
+                thumbSize: 50
+              })
+            } else {
+              Text(iconOf(item))
+                .fontSize(24)
+            }
+            Text(item.isDir ? '目录' :
+              (extensionOf(item.name).length > 0 ? extensionOf(item.name).toUpperCase() : '文件'))
+              .fontSize(8)
+              .fontColor('#999999')
+              .maxLines(1)
+          }
+          .width('100%')
+          .height('100%')
+          .justifyContent(FlexAlign.Center)
+          .backgroundColor('#1B1F27')
+          .borderRadius(10)
+          .onClick(() => {
+            this.onRowTap(item);
+          })
+          .gesture(
+            LongPressGesture({ repeat: false })
+              .onAction(() => {
+                this.detailPath = item.path;
+              })
+          )
+        }
+      }, (item: FileItem) => item.path)
+    }
+    .columnsTemplate('1fr 1fr 1fr')
+    .columnsGap(4)
+    .rowsGap(4)
+    .width('100%')
+    .height('100%')
+    .padding({ left: 6, right: 6 })
+    .scrollBar(BarState.Off)
+  }
   /** File row: real thumbnail when there is one, plus an always legible type. */
   @Builder
   itemRow(item: FileItem) {
@@ -1711,6 +1774,8 @@ class FileDataPlaceholder implements IDataSource {
   unregisterDataChangeListener(listener: DataChangeListener): void {
   }
 }
+
+
 
 
 
