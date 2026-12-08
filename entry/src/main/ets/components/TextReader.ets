@@ -7,6 +7,7 @@ import { vibrator } from '@kit.SensorServiceKit';
 import { EpubBook, EpubChapter, loadEpub } from '../services/Epub';
 import { TextCache } from '../services/MediaCache';
 import { PageLayout, PageSlice, layoutPage, progressFor } from '../services/Paginator';
+import { PageHistory } from '../services/PageHistory';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 
 
@@ -38,6 +39,8 @@ export struct TextReader {
   @State content: string = '';
   @State pageStart: number = 0;
   @State pageIndex: number = 0;
+  /** Page starts and position; the rules live in services/PageHistory. */
+  private history: PageHistory = new PageHistory();
   @State pageTextState: string = '';
   @State progress: number = 0;
   @State menuOpen: boolean = false;
@@ -55,7 +58,6 @@ export struct TextReader {
   private crownAccum: number = 0;
   private crownLockUntil: number = 0;
   /** offsets of visited pages, so "previous page" is exact */
-  private starts: number[] = [0];
   private ctx: common.UIAbilityContext | null = null;
   private saveTimer: number = -1;
   private nextStart: number = 0;
@@ -212,32 +214,10 @@ export struct TextReader {
       offset = Math.max(0, Math.min(this.content.length, st.offset));
     }
     // Rebuild the page starts up to the saved offset instead of pretending the
-    // saved page is page one: with starts = [0] the reader could never turn
-    // back after reopening, because pageIndex was already 0.
-    this.starts = [0];
-    let start: number = 0;
-    let guard: number = 0;
-    while (start < offset && guard < 20000) {
-      const next: number = this.layoutPage(start).next;
-      if (next <= start) {
-        break;
-      }
-      start = next;
-      if (start <= offset) {
-        this.starts.push(start);
-      }
-      guard += 1;
-    }
-    // `start` is the first page at or past the saved offset. If it overshot,
-    // step back to the page that contains the offset - including when that is
-    // the very first page, which is why this does not require starts.length > 1.
-    if (start > offset) {
-      if (this.starts.length > 1) {
-        this.starts.pop();
-      }
-      start = this.starts[this.starts.length - 1];
-    }
-    this.pageIndex = this.starts.length - 1;
+    // saved page is page one: with an empty history the reader could never turn
+    // back after reopening. The rule lives in PageHistory, where it is tested.
+    const start: number = this.history.rebuild(offset, this.content.length,
+      (from: number) => this.layoutPage(from).next);
     this.renderFrom(start);
   }
 
@@ -262,7 +242,7 @@ export struct TextReader {
       return;
     }
     const at: number = Math.max(0, Math.min(this.content.length, start));
-    this.starts = [at];
+    this.history.reset(at);
     this.pageIndex = 0;
     this.renderFrom(at);
     this.scheduleSave();
@@ -295,24 +275,28 @@ export struct TextReader {
       if (this.nextStart >= this.content.length) {
         return;
       }
-      this.starts.push(this.nextStart);
-      this.pageIndex = this.starts.length - 1;
-      this.renderFrom(this.nextStart);
-    } else {
-      if (this.pageIndex <= 0) {
+      if (!this.history.forward(this.nextStart)) {
         return;
       }
-      this.pageIndex -= 1;
-      this.starts = this.starts.slice(0, this.pageIndex + 1);
-      this.renderFrom(this.starts[this.pageIndex]);
+    } else {
+      if (!this.history.back()) {
+        return;
+      }
     }
+    this.pageIndex = this.history.pageNumber();
+    this.renderFrom(this.history.current());
   }
 
   /** One short tick per crown notch: the wheel is invisible, the tick is not. */
   private tick(): void {
+    // Same preset as the list: an 8 ms 'time' vibration is under the motor's
+    // threshold and is not felt at all.
     try {
-      vibrator.startVibration({ type: 'time', duration: 8 },
+      vibrator.startVibration({ type: 'preset', effectId: 'haptic.clock.timer' },
         { id: 0, usage: 'physicalFeedback' }).catch(() => {
+        vibrator.startVibration({ type: 'time', duration: 20 },
+          { id: 0, usage: 'physicalFeedback' }).catch(() => {
+        });
       });
     } catch (e) {
     }
@@ -614,6 +598,9 @@ export struct TextReader {
     })
   }
 }
+
+
+
 
 
 
