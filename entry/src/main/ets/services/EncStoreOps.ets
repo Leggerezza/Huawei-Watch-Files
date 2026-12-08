@@ -1,4 +1,5 @@
 import { fileIo as fs } from '@kit.CoreFileKit';
+import { cleanUploadName, stageFileName } from './UploadName';
 import { util } from '@kit.ArkTS';
 import { FsEntry, FsStore } from './FsStore';
 import { EncStoreOps } from './EncChannel';
@@ -63,7 +64,7 @@ export class StoreOps implements EncStoreOps {
     if (!this.store.exists(dirReal) || !this.store.isDir(dirReal)) {
       return '{"ok":false,"error":"目录不存在"}';
     }
-    const safe: string = name.replace(/[\\/:*?"<>|]/g, '_');
+    const safe: string = stageFileName(name);
     if (safe.length === 0 || safe.startsWith('.')) {
       return '{"ok":false,"error":"名称无效"}';
     }
@@ -134,7 +135,7 @@ export class StoreOps implements EncStoreOps {
   }
 
   renameJson(path: string, name: string): string {
-    const safe: string = this.cleanName(name);
+    const safe: string = cleanUploadName(name);
     if (safe.length === 0) {
       return '{"ok":false,"error":"名称无效"}';
     }
@@ -152,7 +153,7 @@ export class StoreOps implements EncStoreOps {
   }
 
   mkdirJson(path: string, name: string): string {
-    const safe: string = this.cleanName(name);
+    const safe: string = cleanUploadName(name);
     if (safe.length === 0) {
       return '{"ok":false,"error":"名称无效"}';
     }
@@ -171,21 +172,7 @@ export class StoreOps implements EncStoreOps {
     const full: string = this.store.uniquePath(dirReal, name);
     return full.substring(full.lastIndexOf('/') + 1);
   }
-  /** Rejects separators and control characters; no traversal can survive. */
-  private cleanName(name: string): string {
-    const trimmed: string = name.trim();
-    if (trimmed.length === 0 || trimmed === '.' || trimmed === '..') {
-      return '';
-    }
-    for (let i = 0; i < trimmed.length; i++) {
-      const ch: string = trimmed.charAt(i);
-      if (ch === '\\' || ch === '/' || ch === ':' || ch === '*' || ch === '?' ||
-        ch === '"' || ch === '<' || ch === '>' || ch === '|') {
-        return '';
-      }
-    }
-    return trimmed;
-  }
+
 
   private readRange(real: string, offset: number, length: number): Uint8Array {
     let file: fs.File | null = null;
@@ -210,6 +197,8 @@ export class StoreOps implements EncStoreOps {
 function quote(text: string): string {
   return `"${text.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 }
+
+
 
 
 

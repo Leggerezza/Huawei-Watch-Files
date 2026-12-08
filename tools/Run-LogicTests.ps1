@@ -29,6 +29,7 @@ Copy-Item (Join-Path $root 'entry\src\main\ets\services\Id3Cover.ets') (Join-Pat
 Copy-Item (Join-Path $root 'entry\src\main\ets\services\Mp4Cover.ets') (Join-Path $out 'Mp4Cover.ts') -Force
 Copy-Item (Join-Path $root 'entry\src\main\ets\services\FlacCover.ets') (Join-Path $out 'FlacCover.ts') -Force
 Copy-Item (Join-Path $root 'entry\src\main\ets\services\ClassifierRules.ets') (Join-Path $out 'ClassifierRules.ts') -Force
+Copy-Item (Join-Path $root 'entry\src\main\ets\services\UploadName.ets') (Join-Path $out 'UploadName.ts') -Force
 
 # Node resolves by file name, and these modules import each other without an
 # extension. Rewrite the specifiers after copying so the same sources run here.
@@ -38,7 +39,7 @@ Get-ChildItem (Join-Path $out '*.ts') | ForEach-Object {
     if ($fixed -ne $text) { Set-Content $_.FullName -Value $fixed -Encoding UTF8 }
 }
 $failed = 0
-foreach ($test in @('tools\queue.test.ts', 'tools\lrc.test.ts', 'tools\metadata.test.ts', 'tools\paginator.test.ts', 'tools\format.test.ts', 'tools\vfspath.test.ts', 'tools\escape.test.ts', 'tools\elide.test.ts', 'tools\datasource.test.ts', 'tools\epubtext.test.ts', 'tools\epubopf.test.ts', 'tools\pagehistory.test.ts', 'tools\id3cover.test.ts', 'tools\mp4cover.test.ts', 'tools\flaccover.test.ts', 'tools\classifier.test.ts')) {
+foreach ($test in @('tools\queue.test.ts', 'tools\lrc.test.ts', 'tools\metadata.test.ts', 'tools\paginator.test.ts', 'tools\format.test.ts', 'tools\vfspath.test.ts', 'tools\escape.test.ts', 'tools\elide.test.ts', 'tools\datasource.test.ts', 'tools\epubtext.test.ts', 'tools\epubopf.test.ts', 'tools\pagehistory.test.ts', 'tools\id3cover.test.ts', 'tools\mp4cover.test.ts', 'tools\flaccover.test.ts', 'tools\classifier.test.ts', 'tools\uploadname.test.ts')) {
     Write-Output "---- $test"
     & $node --experimental-transform-types (Join-Path $root $test)
     if ($LASTEXITCODE -ne 0) { $failed += 1 }
@@ -48,6 +49,7 @@ if ($failed -gt 0) {
     exit 1
 }
 Write-Output 'LOGIC TESTS: all suites passed'
+
 
 
 
