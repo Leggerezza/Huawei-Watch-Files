@@ -99,6 +99,10 @@ export class AvSessionBridge {
       album: meta.album,
       duration: durationMs
     };
+    // The system card shows the same art the player shows, when there is one.
+    if (meta.cover !== null) {
+      data.mediaImage = meta.cover;
+    }
     session.setAVMetadata(data).catch((err: BusinessError) => {
       hilog.warn(0x0100, 'WatchSession', 'metadata failed: %{public}s', `${err.code}`);
     });
@@ -113,6 +117,18 @@ export class AvSessionBridge {
       state: playing ? avSession.PlaybackState.PLAYBACK_STATE_PLAY :
         avSession.PlaybackState.PLAYBACK_STATE_PAUSE
     }).catch(() => {
+    });
+  }
+
+  /** Mirrors the queue mode onto the system card's transport controls. */
+  setLoopMode(mode: number): void {
+    const session: avSession.AVSession | null = this.session;
+    if (session === null) {
+      return;
+    }
+    const loop: avSession.LoopMode = mode === 1 ? avSession.LoopMode.LOOP_MODE_SINGLE :
+      (mode === 2 ? avSession.LoopMode.LOOP_MODE_SHUFFLE : avSession.LoopMode.LOOP_MODE_SEQUENCE);
+    session.setAVPlaybackState({ loopMode: loop }).catch(() => {
     });
   }
 
@@ -144,3 +160,5 @@ export class AvSessionBridge {
     }
   }
 }
+
+

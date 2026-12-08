@@ -1,27 +1,9 @@
 import { FsEntry } from './FsStore';
 import { fmtSize } from './Format';
+import { esc, jsString } from './Escape';
 
 /** Escapes text for HTML text nodes and quoted attributes. */
-export function esc(text: string): string {
-  let out: string = '';
-  for (let i = 0; i < text.length; i++) {
-    const c: string = text.charAt(i);
-    if (c === '&') {
-      out += '&amp;';
-    } else if (c === '<') {
-      out += '&lt;';
-    } else if (c === '>') {
-      out += '&gt;';
-    } else if (c === '"') {
-      out += '&quot;';
-    } else if (c === '\'') {
-      out += '&#39;';
-    } else {
-      out += c;
-    }
-  }
-  return out;
-}
+export { esc, jsString } from './Escape';
 
 export { fmtSize } from './Format';
 
@@ -149,10 +131,8 @@ function entryRow(e: FsEntry, dirPath: string): string {
     + `<button class="ghost" aria-label="删除 ${name}" style="padding:8px 10px;font-size:13px">删</button></form></li>`;
 }
 
-/** JSON for an inline <script>: escapes '<' so a file name cannot close the tag. */
-function jsStr(text: string): string {
-  return JSON.stringify(text).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026');
-}
+// The escaping itself lives in services/Escape so it can be tested.
+const jsStr: (text: string) => string = jsString;
 
 export interface PageInput {
   path: string;
@@ -323,6 +303,8 @@ export function encPage(): string {
 <script src="/enc-client.js"></script>`;
   return shell('手表文件 · 应用层加密', body);
 }
+
+
 
 
 

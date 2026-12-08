@@ -1,4 +1,5 @@
 import { fileIo as fs, statfs } from '@kit.CoreFileKit';
+import { normalizeVirtualPath } from './VfsPath';
 
 /**
  * One directory entry as exposed over the FTP wire.
@@ -31,29 +32,8 @@ export class FsStore {
 
   /** Collapse ".", ".." and duplicate separators into a virtual absolute path. */
   normalize(input: string): string {
-    let p: string = input === null || input === undefined ? '/' : input;
-    if (p.length === 0) {
-      p = '/';
-    }
-    if (!p.startsWith('/')) {
-      p = '/' + p;
-    }
-    const parts: string[] = p.split('/');
-    const stack: string[] = [];
-    for (let i = 0; i < parts.length; i++) {
-      const seg: string = parts[i];
-      if (seg.length === 0 || seg === '.') {
-        continue;
-      }
-      if (seg === '..') {
-        if (stack.length > 0) {
-          stack.pop();
-        }
-        continue;
-      }
-      stack.push(seg);
-    }
-    return '/' + stack.join('/');
+    // Delegated so the traversal rules can be tested off-device.
+    return normalizeVirtualPath(input);
   }
 
   /** Join a virtual path onto the real sandbox root. */
@@ -373,4 +353,7 @@ export class FsStore {
     return out;
   }
 }
+
+
+
 

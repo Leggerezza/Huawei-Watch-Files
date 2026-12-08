@@ -26,6 +26,7 @@ export struct AudioViewer {
   @Prop ordinal: number;
   @Prop total: number;
   @Prop modeLabel: string;
+  @Prop @Watch('onPlayModeChanged') playMode: number;
   @Prop trackNames: string[];
   @Prop currentIndex: number;
   onSelectTrack: (index: number) => void = () => {
@@ -196,6 +197,10 @@ export struct AudioViewer {
     this.readSystemVolume();
   }
 
+  /** Mode changes must reach the system transport controls too, not just the UI. */
+  onPlayModeChanged(): void {
+    this.session.setLoopMode(this.playMode);
+  }
   /** Tags and cover for the current track, then the same data into the system session. */
   private async loadMeta(): Promise<void> {
     const path: string = this.realPath;
@@ -205,6 +210,7 @@ export struct AudioViewer {
     }
     this.meta = meta;
     this.session.setTrack(meta, this.name, meta.durationMs);
+    this.session.setLoopMode(this.playMode);
   }
   private async readSystemVolume(): Promise<void> {
     try {
@@ -708,6 +714,8 @@ export struct AudioViewer {
     })
   }
 }
+
+
 
 
 

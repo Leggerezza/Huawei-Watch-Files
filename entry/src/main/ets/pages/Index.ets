@@ -1626,6 +1626,7 @@ struct Index {
           ordinal: this.audioIndex + 1,
           total: this.audioList.length,
           modeLabel: this.modeLabel(),
+          playMode: this.playMode,
           trackNames: this.audioNames(),
           currentIndex: this.audioIndex,
           onSelectTrack: (index: number) => {
@@ -1709,6 +1710,7 @@ class FileDataPlaceholder implements IDataSource {
   unregisterDataChangeListener(listener: DataChangeListener): void {
   }
 }
+
 
 
 
