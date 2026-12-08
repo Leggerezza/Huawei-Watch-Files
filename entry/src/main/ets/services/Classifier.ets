@@ -1,13 +1,8 @@
 import { fileIo as fs } from '@kit.CoreFileKit';
 
-/** Bucket directories created at the FTP root, in listing order. */
-export const BUCKETS: string[] = ['Images', 'Videos', 'Audio', 'Documents', 'Archives', 'Others'];
+import { BUCKETS, bucketOfExtension, extensionOfName } from './ClassifierRules';
 
-const IMAGE_EXT: string[] = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'heic', 'heif', 'tif', 'tiff', 'svg', 'ico', 'raw', 'dng'];
-const VIDEO_EXT: string[] = ['mp4', 'mov', 'm4v', 'mkv', 'avi', 'wmv', 'flv', 'webm', '3gp', 'ts', 'mpg', 'mpeg', 'rmvb'];
-const AUDIO_EXT: string[] = ['mp3', 'wav', 'flac', 'aac', 'ogg', 'm4a', 'amr', 'ape', 'wma', 'opus', 'mid', 'midi'];
-const DOC_EXT: string[] = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'md', 'csv', 'json', 'xml', 'html', 'htm', 'rtf', 'epub', 'log', 'ini', 'yaml', 'yml'];
-const ARCHIVE_EXT: string[] = ['zip', 'rar', '7z', 'tar', 'gz', 'bz2', 'xz', 'apk', 'hap', 'jar', 'iso', 'cab'];
+export { BUCKETS } from './ClassifierRules';
 
 /**
  * Files a finished upload into a type bucket.
@@ -74,42 +69,14 @@ export class Classifier {
 
   /** Extension first; magic bytes only when the name says nothing useful. */
   bucketFor(name: string, absPath: string): string {
-    const byExt: string = Classifier.bucketOfExtension(Classifier.extensionOf(name));
+    const byExt: string = bucketOfExtension(extensionOfName(name));
     if (byExt.length > 0) {
       return byExt;
     }
     return Classifier.bucketOfMagic(absPath);
   }
 
-  static extensionOf(name: string): string {
-    const dot: number = name.lastIndexOf('.');
-    if (dot <= 0 || dot === name.length - 1) {
-      return '';
-    }
-    return name.substring(dot + 1).toLowerCase();
-  }
 
-  static bucketOfExtension(ext: string): string {
-    if (ext.length === 0) {
-      return '';
-    }
-    if (IMAGE_EXT.indexOf(ext) >= 0) {
-      return 'Images';
-    }
-    if (VIDEO_EXT.indexOf(ext) >= 0) {
-      return 'Videos';
-    }
-    if (AUDIO_EXT.indexOf(ext) >= 0) {
-      return 'Audio';
-    }
-    if (DOC_EXT.indexOf(ext) >= 0) {
-      return 'Documents';
-    }
-    if (ARCHIVE_EXT.indexOf(ext) >= 0) {
-      return 'Archives';
-    }
-    return '';
-  }
 
   /** Reads the first bytes and maps well-known signatures. */
   static bucketOfMagic(absPath: string): string {
@@ -227,3 +194,5 @@ export class Classifier {
     return `${dir}/${base}-${Date.now()}${ext}`;
   }
 }
+
+
