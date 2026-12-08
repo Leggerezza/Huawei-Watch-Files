@@ -1096,6 +1096,7 @@ struct Index {
     .columnsTemplate('1fr 1fr 1fr')
     .columnsGap(4)
     .rowsGap(4)
+    .edgeEffect(EdgeEffect.Spring)
     .width('100%')
     .height('100%')
     .padding({ left: 6, right: 6 })
@@ -1787,6 +1788,7 @@ class FileDataPlaceholder implements IDataSource {
   unregisterDataChangeListener(listener: DataChangeListener): void {
   }
 }
+
 
 
 
