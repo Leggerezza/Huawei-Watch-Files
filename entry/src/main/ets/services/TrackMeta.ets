@@ -5,6 +5,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { Id3Picture, findId3Picture } from './Id3Cover';
 import { Mp4Picture, findMp4Picture } from './Mp4Cover';
+import { FlacPicture, findFlacPicture } from './FlacCover';
 
 /**
  * Track metadata, read from the file itself rather than from its name.
@@ -124,6 +125,13 @@ async function embeddedCover(realPath: string): Promise<image.PixelMap | null> {
         start = mp4.dataStart;
         length = mp4.dataLength;
       }
+    } else if (ext === 'flac') {
+      // FLAC keeps a plain image in a PICTURE metadata block.
+      const flac: FlacPicture | null = findFlacPicture(bytes);
+      if (flac !== null) {
+        start = flac.dataStart;
+        length = flac.dataLength;
+      }
     } else {
       const id3: Id3Picture | null = findId3Picture(bytes);
       if (id3 !== null) {
@@ -203,5 +211,6 @@ export async function readTrackMeta(realPath: string): Promise<TrackMeta> {
   remember(realPath, meta);
   return meta;
 }
+
 
 
