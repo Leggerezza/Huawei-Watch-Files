@@ -8,6 +8,7 @@ import { FileItem, FileListView, FileViewKind, BucketStat, bucketOf } from '../s
 import { fmtSize } from '../services/Format';
 import { elideMiddle } from '../services/Elide';
 import { FileDataSource } from '../services/FileDataSource';
+import { PlaybackQueue, PlayMode } from '../services/PlaybackQueue';
 import { MediaKind, Playability, extensionOf } from '../services/Metadata';
 import { getLocalIpv4 } from '../services/NetInfo';
 import { probeBackgroundModes } from '../services/BackgroundProbe';
@@ -125,6 +126,8 @@ struct Index {
   @State videoList: FileItem[] = [];
   @State videoIndex: number = 0;
   @State audioIndex: number = 0;
+  /** The real queue: modes, shuffle history and the current index live here. */
+  private queue: PlaybackQueue = new PlaybackQueue();
   @State playMode: number = 0;
   /** 列表 / 网格：缩略图墙只在文件夹里有意义。 */
   @State gridMode: boolean = false;
@@ -524,7 +527,8 @@ struct Index {
           at = i;
         }
       }
-      this.audioIndex = at;
+      this.queue.setPaths(this.audioPaths(tracks), at);
+      this.audioIndex = this.queue.currentIndex();
       this.openCurrentAudio();
       return;
     }
@@ -699,45 +703,40 @@ struct Index {
     }
     return names;
   }
+  /** Real paths, the only thing the queue stores. */
+  private audioPaths(tracks: FileItem[]): string[] {
+    const paths: string[] = [];
+    for (let i = 0; i < tracks.length; i++) {
+      paths.push(this.store === null ? '' : this.store.real(tracks[i].path));
+    }
+    return paths;
+  }
+
   private modeLabel(): string {
-    return Index.MODE_LABELS[this.playMode];
+    return Index.MODE_LABELS[this.queue.getMode() as number];
   }
 
   private cycleMode(): void {
-    this.playMode = (this.playMode + 1) % Index.MODE_LABELS.length;
+    this.playMode = this.queue.cycleMode() as number;
   }
 
   /**
-   * One place decides what plays next. `auto` means the track ended by itself:
-   * a sequence stops at the end instead of wrapping, while a manual skip wraps.
+   * The queue decides what plays next; this only maps the request onto it.
+   * `auto` means the track ended by itself.
    */
   private stepAudio(delta: number, auto: boolean = false): void {
     if (this.audioList.length === 0) {
       return;
     }
-    let next: number = this.audioIndex;
-    if (this.playMode === 1 && auto) {
-      next = this.audioIndex;
-    } else if (this.playMode === 2 && this.audioList.length > 1) {
-      for (let guard = 0; guard < 8 && next === this.audioIndex; guard++) {
-        next = Math.floor(Math.random() * this.audioList.length);
-      }
-    } else {
-      next = this.audioIndex + delta;
-      if (next >= this.audioList.length) {
-        if (auto) {
-          return;
-        }
-        next = 0;
-      } else if (next < 0) {
-        next = this.audioList.length - 1;
-      }
+    const before: number = this.queue.currentIndex();
+    const path: string = delta > 0 ? this.queue.advance(auto) : (delta < 0 ? this.queue.back() : '');
+    if (path.length === 0) {
+      return; // end of the queue, or nothing to go back to
     }
-    if (next === this.audioIndex && auto && this.playMode === 1) {
-      this.openCurrentAudio();
+    if (this.queue.currentIndex() === before && !auto) {
       return;
     }
-    this.audioIndex = next;
+    this.audioIndex = this.queue.currentIndex();
     this.openCurrentAudio();
   }
 
@@ -1708,7 +1707,8 @@ struct Index {
           trackNames: this.audioNames(),
           currentIndex: this.audioIndex,
           onSelectTrack: (index: number) => {
-            this.audioIndex = index;
+            this.queue.select(index);
+            this.audioIndex = this.queue.currentIndex();
             this.openCurrentAudio();
           },
           onCycleMode: () => {
@@ -1788,6 +1788,7 @@ class FileDataPlaceholder implements IDataSource {
   unregisterDataChangeListener(listener: DataChangeListener): void {
   }
 }
+
 
 
 
