@@ -4,6 +4,8 @@ import { acquireScreen, releaseScreen } from '../services/ScreenKeeper';
 import { AudioPlayer, fmtClock } from '../services/AudioPlayer';
 import { Lyrics, LyricLine, loadLyrics } from '../services/Lrc';
 import { promptAction } from '@kit.ArkUI';
+import { TrackMeta, readTrackMeta } from '../services/TrackMeta';
+import { AvSessionBridge } from '../services/AvSessionBridge';
 import { audio } from '@kit.AudioKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { BusinessError } from '@kit.BasicServicesKit';
@@ -23,6 +25,13 @@ export struct AudioViewer {
   @Prop fileSize: number;
   @Prop ordinal: number;
   @Prop total: number;
+  @Prop modeLabel: string;
+  @Prop trackNames: string[];
+  @Prop currentIndex: number;
+  onSelectTrack: (index: number) => void = () => {
+  };
+  onCycleMode: () => void = () => {
+  };
   onClose: () => void = () => {
   };
   onPrev: () => void = () => {
@@ -31,6 +40,7 @@ export struct AudioViewer {
   };
 
   @State state: string = 'idle';
+  @State meta: TrackMeta = new TrackMeta();
   @State positionMs: number = 0;
   @State durationMs: number = 0;
   @State volume: number = 0.8;
@@ -44,11 +54,13 @@ export struct AudioViewer {
   @State lyricsFollow: boolean = true;
   /** Secondary page: volume, sleep timer and playlist live here, not on the player. */
   @State showMenu: boolean = false;
+  @State showQueue: boolean = false;
   @State sleepMinutes: number = 0;
   @State sleepLeft: number = 0;
   private lyricScroller: Scroller = new Scroller();
   private sleepTimer: number = -1;
   private lastLine: number = -1;
+  private session: AvSessionBridge = new AvSessionBridge();
   private player: AudioPlayer = new AudioPlayer();
   private crownAccum: number = 0;
   private bgTask: boolean = false;
@@ -57,6 +69,22 @@ export struct AudioViewer {
   aboutToAppear(): void {
     const ctx: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
     acquireScreen(ctx);
+    this.session.onPlay = () => {
+      this.player.toggle();
+    };
+    this.session.onPause = () => {
+      this.player.toggle();
+    };
+    this.session.onNext = () => {
+      this.onNext();
+    };
+    this.session.onPrev = () => {
+      this.onPrev();
+    };
+    this.session.onSeek = (ms: number) => {
+      this.player.seekMs(ms);
+    };
+    this.session.init(ctx);
     // Lyrics are paired by name with the track, independently of how they got
     // here: song.mp3 + song.lrc, uploaded in either order.
     this.lyrics = loadLyrics(this.realPath);
@@ -66,14 +94,17 @@ export struct AudioViewer {
         this.player.setVolume(this.volume);
       }
       if (state === 'playing') {
+        this.session.setPlaying(true);
         this.keepPlaying();
       } else if (state === 'paused' || state === 'completed' || state === 'error') {
+        this.session.setPlaying(false);
         this.stopKeeping();
       }
     };
     this.player.onTime = (position: number, duration: number) => {
       this.positionMs = position;
       this.durationMs = duration;
+      this.session.setPosition(position);
       this.followLyrics();
     };
     this.player.onError = (message: string) => {
@@ -96,6 +127,7 @@ export struct AudioViewer {
   aboutToDisappear(): void {
     this.stopKeeping();
     this.player.release();
+    this.session.release();
     releaseScreen();
   }
 
@@ -144,10 +176,21 @@ export struct AudioViewer {
     // an .lrc that arrived later still pairs, and the previous track's lines
     // never linger on the screen.
     this.lyrics = loadLyrics(this.realPath);
+    this.loadMeta();
     this.open();
     this.readSystemVolume();
   }
 
+  /** Tags and cover for the current track, then the same data into the system session. */
+  private async loadMeta(): Promise<void> {
+    const path: string = this.realPath;
+    const meta: TrackMeta = await readTrackMeta(path);
+    if (path !== this.realPath) {
+      return;
+    }
+    this.meta = meta;
+    this.session.setTrack(meta, this.name, meta.durationMs);
+  }
   private async readSystemVolume(): Promise<void> {
     try {
       const manager: audio.AudioManager = audio.getAudioManager();
@@ -377,6 +420,38 @@ export struct AudioViewer {
       .justifyContent(FlexAlign.Center)
 
       // --- lyric screen: same square, reached by swiping right-to-left ---
+      if (this.showQueue) {
+        Column({ space: 0 }) {
+          Text('歌单')
+            .fontSize(11)
+            .fontColor('#93C5FD')
+            .margin({ bottom: 2 })
+          List() {
+            ForEach(this.trackNames, (track: string, index: number) => {
+              ListItem() {
+                Text(track)
+                  .fontSize(12)
+                  .fontColor(index === this.currentIndex ? '#FFFFFF' : '#999999')
+                  .fontWeight(index === this.currentIndex ? FontWeight.Bold : FontWeight.Normal)
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  .width('100%')
+                  .padding({ top: 5, bottom: 5 })
+                  .onClick(() => {
+                    this.onSelectTrack(index);
+                    this.showQueue = false;
+                  })
+              }
+            }, (track: string, index: number) => `${index}-${track}`)
+          }
+          .layoutWeight(1)
+          .scrollBar(BarState.Off)
+        }
+        .width('100%')
+        .height('100%')
+        .padding({ left: 24, right: 24, top: 40, bottom: 28 })
+        .backgroundColor('#0B0E14')
+      }
       if (this.showMenu) {
         Column({ space: 6 }) {
           Text('设置')
@@ -421,11 +496,18 @@ export struct AudioViewer {
                 (this.sleepMinutes === 15 ? 30 : (this.sleepMinutes === 30 ? 60 : 0));
               this.setSleepTimer(next);
             })
-          Text('歌单')
+          Text(`播放模式：${this.modeLabel}`)
             .fontSize(10)
             .fontColor('#9CA3AF')
             .onClick(() => {
-              promptAction.showToast({ message: '歌单功能预留', duration: 1500 });
+              this.onCycleMode();
+            })
+          Text(`歌单（${this.trackNames.length}）`)
+            .fontSize(10)
+            .fontColor('#9CA3AF')
+            .onClick(() => {
+              this.showMenu = false;
+              this.showQueue = true;
             })
           Text('返回')
             .fontSize(10)
@@ -558,6 +640,12 @@ export struct AudioViewer {
     })
   }
 }
+
+
+
+
+
+
 
 
 

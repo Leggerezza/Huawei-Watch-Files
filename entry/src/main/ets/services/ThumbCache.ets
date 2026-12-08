@@ -49,14 +49,12 @@ export class ThumbCache {
     e.pixel = pixel;
     e.lastUsed = Date.now();
     this.entries.push(e);
+    // Evicted maps are dropped, not released: a row that is still mounted may
+    // point at the same PixelMap, and releasing it underneath the Image is the
+    // same native use-after-free that crashed the list before. They are 96 px
+    // squares, so letting the GC collect them is the cheap safe choice.
     while (this.entries.length > MAX_THUMBS) {
-      const victim: ThumbEntry = this.entries.shift() as ThumbEntry;
-      try {
-        if (victim.pixel !== undefined) {
-          victim.pixel.release();
-        }
-      } catch (err) {
-      }
+      this.entries.shift();
     }
   }
 
@@ -72,3 +70,4 @@ export class ThumbCache {
     this.entries = [];
   }
 }
+

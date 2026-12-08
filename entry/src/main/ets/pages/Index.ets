@@ -135,6 +135,7 @@ struct Index {
   @State videoList: FileItem[] = [];
   @State videoIndex: number = 0;
   @State audioIndex: number = 0;
+  @State playMode: number = 0;
   @State imageIndex: number = 0;
   @State openName: string = '';
   @State openReal: string = '';
@@ -670,11 +671,55 @@ struct Index {
     this.screen = 'audio';
   }
 
-  private stepAudio(delta: number): void {
+  /** 0 = 顺序, 1 = 单曲循环, 2 = 随机. */
+  private static readonly MODE_LABELS: string[] = ['顺序', '单曲', '随机'];
+
+  /** Queue titles for the playlist screen; the name is what the user recognises. */
+  private audioNames(): string[] {
+    const names: string[] = [];
+    for (let i = 0; i < this.audioList.length; i++) {
+      names.push(this.audioList[i].name);
+    }
+    return names;
+  }
+  private modeLabel(): string {
+    return Index.MODE_LABELS[this.playMode];
+  }
+
+  private cycleMode(): void {
+    this.playMode = (this.playMode + 1) % Index.MODE_LABELS.length;
+  }
+
+  /**
+   * One place decides what plays next. `auto` means the track ended by itself:
+   * a sequence stops at the end instead of wrapping, while a manual skip wraps.
+   */
+  private stepAudio(delta: number, auto: boolean = false): void {
     if (this.audioList.length === 0) {
       return;
     }
-    const next: number = (this.audioIndex + delta + this.audioList.length) % this.audioList.length;
+    let next: number = this.audioIndex;
+    if (this.playMode === 1 && auto) {
+      next = this.audioIndex;
+    } else if (this.playMode === 2 && this.audioList.length > 1) {
+      for (let guard = 0; guard < 8 && next === this.audioIndex; guard++) {
+        next = Math.floor(Math.random() * this.audioList.length);
+      }
+    } else {
+      next = this.audioIndex + delta;
+      if (next >= this.audioList.length) {
+        if (auto) {
+          return;
+        }
+        next = 0;
+      } else if (next < 0) {
+        next = this.audioList.length - 1;
+      }
+    }
+    if (next === this.audioIndex && auto && this.playMode === 1) {
+      this.openCurrentAudio();
+      return;
+    }
     this.audioIndex = next;
     this.openCurrentAudio();
   }
@@ -946,11 +991,7 @@ struct Index {
           ArcList() {
             ForEach(this.items, (item: FileItem) => {
               ArcListItem() {
-                this.pillRow(iconOf(item), item.name, item.isDir ? '目录' : fmtSize(item.size), () => {
-                  this.onRowTap(item);
-                }, () => {
-                  this.detailPath = item.path;
-                })
+                this.itemRow(item)
               }
               .width('90%')
             }, (item: FileItem) => item.path)
@@ -980,6 +1021,59 @@ struct Index {
     .layoutWeight(1)
   }
 
+  /** File row: real thumbnail when there is one, plus an always legible type. */
+  @Builder
+  itemRow(item: FileItem) {
+    Row({ space: 10 }) {
+      if (!item.isDir && item.kind === MediaKind.IMAGE) {
+        Thumb({
+          realPath: this.store === null ? '' : this.store.real(item.path),
+          isImage: true,
+          icon: iconOf(item),
+          thumbSize: 36
+        })
+      } else {
+        Text(iconOf(item))
+          .fontSize(20)
+          .width(36)
+          .textAlign(TextAlign.Center)
+      }
+      Column({ space: 2 }) {
+        Text(item.name)
+          .fontSize(16)
+          .fontWeight(FontWeight.Medium)
+          .fontColor('#FFFFFF')
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .width('100%')
+          .textAlign(TextAlign.Start)
+        // The type stays readable even when the name is truncated: the meta
+        // line leads with the extension instead of hiding it at the end of a
+        // clipped name.
+        Text(item.isDir ? '目录' : `${extensionOf(item.name).toUpperCase()} · ${fmtSize(item.size)}`)
+          .fontSize(14)
+          .fontColor('#999999')
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .width('100%')
+          .textAlign(TextAlign.Start)
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+    }
+    .padding({ top: 10, bottom: 10, left: 12, right: 12 })
+    .backgroundColor('#262626')
+    .borderRadius('100%')
+    .onClick(() => {
+      this.onRowTap(item);
+    })
+    .gesture(
+      LongPressGesture({ repeat: false })
+        .onAction(() => {
+          this.detailPath = item.path;
+        })
+    )
+  }
   /** One capsule row, styled after the official watch song list. */
   @Builder
   pillRow(icon: string, name: string, meta: string, onTap: () => void, onHold: () => void) {
@@ -1495,6 +1589,16 @@ struct Index {
           fileSize: this.openSize,
           ordinal: this.audioIndex + 1,
           total: this.audioList.length,
+          modeLabel: this.modeLabel(),
+          trackNames: this.audioNames(),
+          currentIndex: this.audioIndex,
+          onSelectTrack: (index: number) => {
+            this.audioIndex = index;
+            this.openCurrentAudio();
+          },
+          onCycleMode: () => {
+            this.cycleMode();
+          },
           onClose: () => {
             this.screen = 'browse';
             this.grabFocus();
@@ -1503,7 +1607,7 @@ struct Index {
             this.stepAudio(-1);
           },
           onNext: () => {
-            this.stepAudio(1);
+            this.stepAudio(1, true);
           }
         })
       }
@@ -1569,6 +1673,10 @@ class FileDataPlaceholder implements IDataSource {
   unregisterDataChangeListener(listener: DataChangeListener): void {
   }
 }
+
+
+
+
 
 
 
