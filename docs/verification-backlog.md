@@ -74,7 +74,7 @@ moves from the second list to the first without a screenshot.
 | Crown: scroll, tick, direction | Rotary input cannot be injected over hdc (`uinput` has touch, mouse, touchpad and stylus only) | Turn the crown on 分类 and 目录; expect one row per notch, a tick each, forward = down the list |
 | Embedded cover art, m4a `covr` | done - see the player table | - |
 | Background playback with the screen off | **Measured: it does not work.** The process is dozed and frozen ~2 s after the page hides even though the audio server reports `hasBackgroundTask: 1, hasSession: 1` | Nothing to verify - recorded as a platform limit in the README |
-| Long-run stability of the grid | Measured on an 18-image folder: total PSS 69 MB at rest, 70 MB after 24 fast swipes, 75 MB after 48, with the arkts heap allocation 8 MB -> 22 MB -> 25 MB. Thumbnails stayed attached to their own rows. Uncollected garbage or a leak is not settled - no way to force a GC over hdc | Scroll a folder with several hundred images and watch PSS |
+| Long-run stability of the grid | Two runs. 18-image folder: PSS 69.0 -> 70.4 -> 75.1 MB over 48 swipes, arkts allocation 8.2 -> 22.1 -> 24.8 MB. 30-image folder: PSS 71.1 -> 77.7 -> 82.5 MB over 40 swipes, while the arkts allocation stayed flat at 12.8 -> 11.7 -> 11.4 MB. Thumbnails stayed attached to their own rows in both. The flat heap on the second run says the earlier growth was garbage the runtime had not collected yet; the PSS creep is native, and was not attributed | A folder with several hundred images, watching PSS |
 
 ## Known limitations (not bugs)
 
