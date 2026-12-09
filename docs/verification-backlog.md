@@ -36,6 +36,7 @@ moves from the second list to the first without a screenshot.
 | Seek by drag | Dragging the bar to about half jumped playback to `3:45 / 7:12`, which is that fraction of the track |
 | Embedded cover, mp3 ID3 APIC | A track whose only artwork is in its tag shows that artwork, not the letter tile |
 | Embedded cover, flac PICTURE | `0-full.flac` (built by `tools/make-covered-flac.mjs`) shows the tag's artwork, with the file's own tags `Free Loop / Daniel Powter` and `3:48` |
+| Embedded cover, m4a covr | `0-covr.m4a` (built by `tools/make-covered-m4a.mjs`) shows the `covr` artwork, with the file's own tags `芒种 / 音阙诗听` and `3:36` |
 | Tags on first open | The title and artist appear the first time a track is opened (this needed a fix: metadata used to load only on a track switch) |
 | Undecodable file | A 400 KB truncation of a flac fails to decode and the player advances to the next track instead of stopping |
 | Background playback | hilog shows `audioPlayback background task granted` |
@@ -69,7 +70,7 @@ moves from the second list to the first without a screenshot.
 | Check | Why not | How to check |
 |---|---|---|
 | Crown: scroll, tick, direction | Rotary input cannot be injected over hdc (`uinput` has touch, mouse, touchpad and stylus only) | Turn the crown on 分类 and 目录; expect one row per notch, a tick each, forward = down the list |
-| Embedded cover art, m4a `covr` | mp3 and flac are proven; the m4a parser is unit tested only | Insert `covr` into an m4a, or upload one that already has artwork |
+| Embedded cover art, m4a `covr` | done - see the player table | - |
 | Background playback with the screen off | Needs a long observation | Play a track, let the screen go off, confirm audio continues |
 | Long-run stability of the grid | Only short scrolls were done | Scroll a large Images folder quickly |
 
