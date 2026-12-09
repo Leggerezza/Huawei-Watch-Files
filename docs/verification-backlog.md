@@ -72,7 +72,8 @@ moves from the second list to the first without a screenshot.
 | Crown: scroll, tick, direction | Rotary input cannot be injected over hdc (`uinput` has touch, mouse, touchpad and stylus only) | Turn the crown on 分类 and 目录; expect one row per notch, a tick each, forward = down the list |
 | Embedded cover art, m4a `covr` | done - see the player table | - |
 | Background playback with the screen off | **Measured: it does not work.** The process is dozed and frozen ~2 s after the page hides even though the audio server reports `hasBackgroundTask: 1, hasSession: 1` | Nothing to verify - recorded as a platform limit in the README |
-| Long-run stability of the grid | Measured on an 18-image folder: total PSS 69 MB at rest, 70 MB after 24 fast swipes, 75 MB after 48. Thumbnails stayed attached to the right rows throughout. Whether the growth is uncollected garbage or a leak is not settled - there is no way to force a GC over hdc | Scroll a folder with several hundred images and watch PSS |
+| Fallback icon for a corrupt image | A 27-byte text file uploaded as `broken.jpg` landed in Images, but it could not be brought on screen by scripted scrolling to see what the row draws | Scroll to `broken.jpg` in the Images bucket and confirm the row shows the type glyph, not an empty tile |
+| Long-run stability of the grid | Measured on an 18-image folder: total PSS 69 MB at rest, 70 MB after 24 fast swipes, 75 MB after 48, with the arkts heap allocation 8 MB -> 22 MB -> 25 MB. Thumbnails stayed attached to their own rows. Uncollected garbage or a leak is not settled - no way to force a GC over hdc | Scroll a folder with several hundred images and watch PSS |
 
 ## Known limitations (not bugs)
 
