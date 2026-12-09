@@ -71,7 +71,7 @@ moves from the second list to the first without a screenshot.
 |---|---|---|
 | Crown: scroll, tick, direction | Rotary input cannot be injected over hdc (`uinput` has touch, mouse, touchpad and stylus only) | Turn the crown on 分类 and 目录; expect one row per notch, a tick each, forward = down the list |
 | Embedded cover art, m4a `covr` | done - see the player table | - |
-| Background playback with the screen off | Needs a long observation | Play a track, let the screen go off, confirm audio continues |
+| Background playback with the screen off | **Measured: it does not work.** The process is dozed and frozen ~2 s after the page hides even though the audio server reports `hasBackgroundTask: 1, hasSession: 1` | Nothing to verify - recorded as a platform limit in the README |
 | Long-run stability of the grid | Only short scrolls were done | Scroll a large Images folder quickly |
 
 ## Known limitations (not bugs)

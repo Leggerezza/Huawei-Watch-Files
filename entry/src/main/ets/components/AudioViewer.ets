@@ -42,6 +42,8 @@ export struct AudioViewer {
   @State state: string = 'idle';
   @State meta: TrackMeta = new TrackMeta();
   @State positionMs: number = 0;
+  private lastPaint: number = 0;
+  private lastSessionAt: number = 0;
   @State durationMs: number = 0;
   @State volume: number = 0.8;
   @State error: string = '';
@@ -111,10 +113,21 @@ export struct AudioViewer {
       }
     };
     this.player.onTime = (position: number, duration: number) => {
-      this.positionMs = position;
+      // AVPlayer reports about ten times a second. Repainting the whole
+      // page and pushing a position into AVSession at that rate is both
+      // wasteful and, on the watch, enough to stall playback when the
+      // screen is off: the session IPC alone ran at ~10/s.
+      const now: number = Date.now();
       this.durationMs = duration;
-      this.session.setPosition(position);
-      this.followLyrics();
+      if (Math.abs(position - this.positionMs) >= 250 || now - this.lastPaint >= 1000) {
+        this.positionMs = position;
+        this.lastPaint = now;
+        this.followLyrics();
+      }
+      if (now - this.lastSessionAt >= 1000) {
+        this.lastSessionAt = now;
+        this.session.setPosition(position);
+      }
     };
     this.player.onError = (message: string) => {
       this.error = `无法播放 (${message})`;
@@ -157,6 +170,7 @@ export struct AudioViewer {
     if (this.bgTask) {
       return;
     }
+    hilog.info(0x0100, 'WatchAudio', 'keepPlaying: requesting continuous task');
     const ctx: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
     try {
       const info: wantAgent.WantAgentInfo = {
@@ -177,6 +191,7 @@ export struct AudioViewer {
   }
 
   private async stopKeeping(): Promise<void> {
+    hilog.info(0x0100, 'WatchAudio', 'stopKeeping called');
     if (!this.bgTask) {
       return;
     }
@@ -702,6 +717,8 @@ export struct AudioViewer {
     })
   }
 }
+
+
 
 
 

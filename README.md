@@ -171,9 +171,13 @@ Two different things, often confused:
 
 - **Continuous task.** The app asks for `DATA_TRANSFER` when it starts serving and
   this watch refuses it (`BusinessError 9800005`), so transfers work while the
-  page is on screen and the process can be reaped afterwards. Audio playback asks
-  for `AUDIO_PLAYBACK`, which *is* granted, so music survives the screen going
-  off.
+  page is on screen and the process can be reaped afterwards. Audio asks for
+  `AUDIO_PLAYBACK`, which *is* granted - and on its own it is not enough: measured
+  on the watch, the process is dozed and frozen about two seconds after the page
+  hides, with the audio server reporting `hasBackgroundTask: 1, hasSession: 1` and
+  then `isFreeze: 1`. Playback therefore stops when the screen goes off. The task
+  is still requested: the request is harmless, and a build that honours it keeps
+  playing.
 - **Deep sleep.** Once the screen is off and there is no traffic, the watch drops
   off Wi-Fi entirely (no ping) until it is woken. That is a radio power policy and
   is not controllable from the app.
@@ -296,6 +300,7 @@ API.
 
 GPL-3.0; see `LICENSE`. Third-party components and design references are recorded
 in `THIRD-PARTY-NOTICES.md`.
+
 
 
 

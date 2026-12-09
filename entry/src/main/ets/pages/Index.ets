@@ -195,6 +195,7 @@ struct Index {
   }
 
   onPageHide(): void {
+    hilog.info(0x0100, 'WatchPage', 'page hide');
     this.netWatchOn = false;
     releaseScreen();
   }
@@ -1777,6 +1778,7 @@ class FileDataPlaceholder implements IDataSource {
   unregisterDataChangeListener(listener: DataChangeListener): void {
   }
 }
+
 
 
 
