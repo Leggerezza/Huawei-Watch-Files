@@ -81,7 +81,9 @@ class Conn {
   // body
   bodyMode: string = 'none';
   bodyRemaining: number = 0;
-  bodyBuf: number[] = [];
+  /** Body bytes; allocated once per request at Content-Length, never grown. */
+  bodyBuf: Uint8Array = new Uint8Array(0);
+  bodyAt: number = 0;
   file: fs.File | null = null;
   tmpPath: string = '';
   uploadDir: string = '';
@@ -416,6 +418,8 @@ export class HttpServer {
         return;
       }
       c.bodyMode = 'buffer';
+      c.bodyBuf = new Uint8Array(length);
+      c.bodyAt = 0;
       return;
     }
     this.respondText(c, 405, 'Method Not Allowed');
@@ -453,12 +457,21 @@ export class HttpServer {
     }
     const take: number = Math.min(bytes.length, c.bodyRemaining);
     if (c.bodyMode === 'buffer') {
-      for (let i = 0; i < take; i++) {
-        c.bodyBuf.push(bytes[i]);
+      // Copy into the preallocated body buffer. The old code pushed one boxed
+      // number per byte into a number[]; a 1.4 MB frame meant over a million heap
+      // objects and the app died of a JS OOM (exit 254) on the first multi-MB
+      // upload.
+      const room: number = c.bodyBuf.length - c.bodyAt;
+      const n: number = Math.max(0, Math.min(take, room));
+      if (n > 0) {
+        c.bodyBuf.set(bytes.subarray(0, n), c.bodyAt);
+        c.bodyAt += n;
       }
       c.bodyRemaining -= take;
       if (c.bodyRemaining <= 0) {
-        this.routePost(c, this.toBytes(c.bodyBuf));
+        const body: Uint8Array = c.bodyBuf;
+        c.bodyBuf = new Uint8Array(0);
+        this.routePost(c, body);
       }
       return;
     }
@@ -1209,6 +1222,7 @@ export class HttpServer {
     this.onLog(msg);
   }
 }
+
 
 
 

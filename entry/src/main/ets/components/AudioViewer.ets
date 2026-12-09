@@ -90,6 +90,11 @@ export struct AudioViewer {
     // Lyrics are paired by name with the track, independently of how they got
     // here: song.mp3 + song.lrc, uploaded in either order.
     this.lyrics = loadLyrics(this.realPath);
+    // Tags and cover for the track the player was opened with. loadMeta used to
+    // run only from the realPath watcher, which fires on a switch but not on the
+    // first render, so the first track of a session had no title, no artist, no
+    // artwork - and the watch's media card had no metadata either.
+    this.loadMeta();
     this.player.onState = (state: string) => {
       this.state = state;
       if (state === 'prepared' || state === 'playing') {
@@ -697,6 +702,9 @@ export struct AudioViewer {
     })
   }
 }
+
+
+
 
 
 
