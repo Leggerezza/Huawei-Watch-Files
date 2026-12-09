@@ -19,6 +19,7 @@ moves from the second list to the first without a screenshot.
 | Multi-select, grid | Long-press a tile: green border, header shows `已选 1` with 删除 / 取消 |
 | Multi-select, list | Long-press a row: green row, `✓` marker, other rows show `○` |
 | Delete confirmation | 删除 shows `删除所选 / 将删除 1 项，此操作不可撤销 / 取消 / 删除`; cancelled without deleting |
+| Delete from a swipe | 删除 on the swipe actions names that file (`0-broken.jpg`, 27 B), and after confirming the file is gone from the folder and the list shows the next item |
 | Long names | Middle elision keeps the tail: `the-advent…ry…`, extension in the meta line |
 | Fallback icon for a corrupt image | A 27-byte text file uploaded as `0-broken.jpg` shows the image-type glyph in both the row and the grid tile - no empty box, no spinner |
 
