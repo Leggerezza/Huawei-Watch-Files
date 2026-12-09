@@ -1094,7 +1094,7 @@ struct Index {
                 realPath: this.store === null ? '' : this.store.real(item.path),
                 isImage: true,
                 icon: iconOf(item),
-                thumbSize: 50
+                thumbSize: 40
               })
             } else {
               Text(iconOf(item))
@@ -1107,7 +1107,7 @@ struct Index {
               .maxLines(1)
           }
           .width('100%')
-          .height('100%')
+          .height(56)
           .justifyContent(FlexAlign.Center)
           .backgroundColor('#1B1F27')
           .borderRadius(10)
@@ -1134,12 +1134,15 @@ struct Index {
       }, (item: FileItem) => item.path)
     }
     .columnsTemplate('1fr 1fr 1fr')
-    .columnsGap(4)
-    .rowsGap(4)
+    .columnsGap(5)
+    .rowsGap(5)
     .edgeEffect(EdgeEffect.Spring)
     .width('100%')
     .height('100%')
-    .padding({ left: 6, right: 6 })
+    // The round display narrows above and below the centre line; 20 vp of side
+    // padding keeps every tile inside the visible circle.
+    .padding({ left: 20, right: 20, top: 4, bottom: 10 })
+    .clip(true)
     .scrollBar(BarState.Off)
   }
   /** File row: real thumbnail when there is one, plus an always legible type. */
@@ -1774,6 +1777,7 @@ class FileDataPlaceholder implements IDataSource {
   unregisterDataChangeListener(listener: DataChangeListener): void {
   }
 }
+
 
 
 
